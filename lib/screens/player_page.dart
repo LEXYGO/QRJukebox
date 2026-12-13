@@ -176,7 +176,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
         case PackActivated(:final pack):
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Audiopack "${pack.name}" aktiviert.')),
+            SnackBar(content: Text('Audiopack "${pack.name}" enabled.')),
           );
 
         case InvalidUrl():

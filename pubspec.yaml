@@ -40,7 +40,7 @@ dependencies:
   wakelock_plus: ^1.8.2
   url_launcher: ^6.3.3
   audio_metadata_reader: ^1.8.1
-  camera_desktop: ^2.0.0
+  # camera_desktop: ^2.0.0
   package_info_plus: ^10.2.2
   dynamic_color: ^2.1.0
 

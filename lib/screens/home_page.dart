@@ -136,13 +136,13 @@ class _HomePageState extends State<HomePage> {
       );
 
       case PackActivated(:final pack):
-        _snack('Audiopack "${pack.name}" aktiviert.');
+        _snack('Audiopack "${pack.name}" enabled.');
 
       case InvalidUrl():
-        _snack('Ungültiges URL-Format.');
+        _snack('Invalid URL-Format.');
 
       case TrackNotFound():
-        _snack('Kein passender Audiotrack gefunden.');
+        _snack('No matching Track found.');
     }
   }
 

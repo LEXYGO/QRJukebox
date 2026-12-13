@@ -205,13 +205,13 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
 
       final message = switch (outcome) {
         PackActivated(:final pack) =>
-          'Audiopack "${pack.name}" aktiviert.',
+          'Audiopack "${pack.name}" enabled.',
         TrackResolved() =>
-          'Das ist ein Track-QR-Code, kein Audiopack-Code.',
+          'This is a Track-QR-Code, not an Audiopack-Code.',
         InvalidUrl() =>
-          'Ungültiges Audiopack-QR-Format.',
+          'Invalit QR-Audiopack-Format',
         TrackNotFound() =>
-          'Kein passender Audiotrack gefunden.',
+          'No matching track found.',
       };
 
       _scaffoldMessengerKey.currentState?.showSnackBar(
@@ -222,7 +222,7 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
 
       _scaffoldMessengerKey.currentState?.showSnackBar(
         SnackBar(
-          content: Text('Audiopack konnte nicht installiert werden: $error'),
+          content: Text('Audiopack could not be installed: $error'),
         ),
       );
     } finally {

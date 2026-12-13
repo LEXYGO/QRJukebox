@@ -67,14 +67,14 @@ void main() {
   group('getAll', () {
     test('returns all installed packs', () async {
       await createPack('mozart');
-      await createPack('hitster');
+      await createPack('beethoven');
 
       final packs = await repository.getAll();
 
       expect(packs, hasLength(2));
       expect(
         packs.map((pack) => pack.id).toSet(),
-        {'mozart', 'hitster'},
+        {'mozart', 'beethoven'},
       );
 
       final mozart = packs.firstWhere(
