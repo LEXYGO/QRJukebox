@@ -14,9 +14,9 @@ class DefaultPackInstallService implements PackInstallService {
   final PackDownloadService downloadService;
   final Directory packsDirectory;
 
-  static const defaultMaxArchiveSize = 1 << 30; // 1 GiB
+  static const defaultMaxArchiveSize = 2 << 30; // 2 GiB
   static const defaultMaxFileCount = 500;
-  static const defaultMaxExtractedSize = 2 << 30; // 2 GiB
+  static const defaultMaxExtractedSize = 3 << 30; // 3 GiB
   static const defaultMaxFileSize = 100 << 20; // 100 MiB
 
   final int maxArchiveSize;
@@ -118,8 +118,9 @@ class DefaultPackInstallService implements PackInstallService {
     File archiveFile,
     String expectedChecksum,
   ) async {
-    final bytes = await archiveFile.readAsBytes();
-    final digest = sha256.convert(bytes);
+    //TODO: Remove print for final build
+    print('[PackInstall] Verifying SHA-256 checksum (streaming)...');
+    final digest = await sha256.bind(archiveFile.openRead()).first;
 
     final checksum =
         base64Url.encode(digest.bytes.sublist(0, 16)).replaceAll('=', '');
@@ -134,6 +135,8 @@ class DefaultPackInstallService implements PackInstallService {
     Directory destination,
     String password,
   ) async {
+    //TODO: Remove print for final build
+    print('[PackInstall] Starting archive extraction and decryption...');
     final input = InputFileStream(archiveFile.path);
 
     try {
@@ -179,6 +182,10 @@ class DefaultPackInstallService implements PackInstallService {
 
         if (entry.isFile) {
           fileCount++;
+
+          if (fileCount % 10 == 0) {
+            print('[PackInstall] Extracted $fileCount files so now (${extractedSize ~/ 1024 ~/ 1024} MB)...');
+          }
 
           if (fileCount > maxFileCount) {
             throw FormatException(
