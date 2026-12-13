@@ -1,16 +1,23 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_jukebox/screens/audio_sources_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:qr_jukebox/app/qr_jukebox_app.dart';
 import 'package:qr_jukebox/services/app_version.dart';
 
+typedef SettingsPageFactory = Widget Function();
+
 class SettingsPage extends StatefulWidget {
   final SharedPreferences prefs;
-  const SettingsPage({super.key, required this.prefs});
+  final AudioSourcesPageFactory createAudioSourcesPage;
 
+  const SettingsPage({
+    super.key,
+    required this.prefs,
+    required this.createAudioSourcesPage,
+  });
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -37,11 +44,6 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
-  Future<void> _savePath(String path) async {
-    await widget.prefs.setString('mediaRootPath', path.trim());
-    if (mounted) setState(() {});
-  }
-
   Future<void> _saveOffset(String value) async {
     final offset = int.tryParse(value) ?? 0;
     await widget.prefs.setInt('playbackStartOffset', offset);
@@ -59,23 +61,13 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _pickDir() async {
-    try {
-      String? selectedDirectory = await FilePicker.getDirectoryPath();
-
-      if (selectedDirectory != null) {
-        setState(() {
-          _pathCtrl.text = selectedDirectory;
-        });
-        await _savePath(selectedDirectory);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error picking folder: $e')),
-        );
-      }
-    }
+  void _openAudioSources() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => widget.createAudioSourcesPage(),
+      ),
+    );
   }
 
   @override
@@ -183,56 +175,19 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 28),
           const Divider(),
           const SizedBox(height: 16),
-
-          Text('Media Folder',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Audio Sources',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 12),
 
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: _pickDir,
-              icon: const Icon(Icons.folder_open),
-              label: const Text('Choose Folder'),
-            ),
-          ),
-          const SizedBox(height: 2),
-          if (_pathCtrl.text.isEmpty) ...[
-            Text(
-              'No folder selected!',
-              style: TextStyle(
-                fontSize: 24,
-                color: cs.error,
-              ),
-            ),
-          ] else ...[
-            Text(
-              'Selected folder: ${_pathCtrl.text}',
-              style: const TextStyle(fontSize: 12),
-            ),
-          ],
-          const SizedBox(height: 8),
-          const Text('Expected folder structure:'),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '<Media Folder>/\n'
-                  '└── example.com/\n'
-                  '    └── de_original-game-edition/\n'
-                  '        ├── 00015_Song Title.mp3\n'
-                  '        ├── 00016_Another Song.mp3\n'
-                  '        └── aaaa0015_Superhits-Extension/\n'
-                  '            ├── 00015_Song Title.mp3\n'
-                  '            └── 00016_Another Song.mp3',
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                color: cs.onSurface,
-              ),
+              onPressed: _openAudioSources,
+              icon: const Icon(Icons.library_music),
+              label: const Text('Manage Audio Sources'),
+              key: const Key('manageAudioSources'),
             ),
           ),
 

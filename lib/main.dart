@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_jukebox/infrastructure/default_pack_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -24,5 +25,8 @@ void main() async {
 
   await AppVersion.init();
 
-  runApp(QRJukeboxApp(prefs: prefs));
+  runApp(QRJukeboxApp(
+    prefs: prefs,
+    packStorage: DefaultPackStorage(),
+  ));
 }

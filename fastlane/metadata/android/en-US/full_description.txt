@@ -15,5 +15,5 @@
 <li><b>Game Timer:</b> Optional stopwatch to track thinking time per card or scan.</li>
 <li><b>Easy Navigation:</b> Quick 10-second skip buttons and smooth scrolling for long titles.</li>
 </ul>
-<p><b>Supported Formats:</b> MP3, M4A, WAV, FLAC</p>
+<p><b>Supported Formats:</b> MP3, M4A, OGG, WAV, FLAC</p>
 <p><i>Disclaimer: QR Jukebox is a generic tool and is not affiliated with, endorsed by, or associated with Hitster™ or any other board game manufacturer. All trademarks are the property of their respective owners.</i></p>

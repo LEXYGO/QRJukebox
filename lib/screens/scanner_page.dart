@@ -21,6 +21,7 @@ class _ScannerPageState extends State<ScannerPage> {
         foregroundColor: Colors.white,
       ),
       backgroundColor: Colors.black,
+      // ignore: deprecated_member_use
       body: ReaderWidget(
         onScan: (result) {
           if (_hasScanned) return;
@@ -31,7 +32,7 @@ class _ScannerPageState extends State<ScannerPage> {
           }
         },
         scanDelay: const Duration(milliseconds: 100),
-        showScannerOverlay: false,
+        showScannerOverlay: true,
         tryHarder: true,
         tryInverted: true,
         cropPercent: 0.8,

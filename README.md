@@ -36,7 +36,7 @@ Organize your media root folder to match the URLs you intend to scan. Folders an
             └── 00043_Another Track.m4a
 ```
 
-Supported formats: `.mp3`, `.m4a`, `.wav`, `.flac`.
+Supported formats: `.mp3`, `.m4a`, `.ogg`, `.wav`, `.flac`.
 
 ## ✨ Features
 

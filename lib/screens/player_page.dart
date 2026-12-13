@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:qr_jukebox/application/use_cases/process_scanned_url_use_case.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path/path.dart' as p;
@@ -8,23 +9,30 @@ import 'package:marquee/marquee.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 
 
-import 'package:qr_jukebox/services/track_finder.dart';
 import 'package:qr_jukebox/app/fullscreen_cover.dart';
 import 'package:qr_jukebox/utils/formatting.dart';
-import 'package:qr_jukebox/utils/url_parser.dart';
 import 'package:qr_jukebox/screens/scanner_page.dart';
 
+typedef PlayerPageFactory = Widget Function({
+  required File file,
+  required String trackId,
+  String? gameName,
+});
 
 class PlayerPage extends StatefulWidget {
-  final ({String host, List<String> folders, String trackId}) parsed;
-  final String mediaRoot;
+  final File file;
   final SharedPreferences prefs;
+  final ProcessScannedUrlUseCase processScannedUrlUseCase;
+  final String? trackId;
+  final String? gameName;
 
   const PlayerPage({
     super.key,
-    required this.parsed,
-    required this.mediaRoot,
+    required this.file,
     required this.prefs,
+    required this.processScannedUrlUseCase,
+    this.trackId,
+    this.gameName,
   });
 
   @override
@@ -39,7 +47,6 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _loading = true;
   bool _completed = false;
   String? _error;
-  String? _gameName;
   bool _playing = false;
   Duration _pos = Duration.zero;
   Duration _dur = Duration.zero;
@@ -97,81 +104,92 @@ class _PlayerPageState extends State<PlayerPage> {
         return;
       }
     }
-    final file = await findTrackFile(
-      mediaRoot: widget.mediaRoot,
-      host: widget.parsed.host,
-      folders: widget.parsed.folders,
-      trackId: widget.parsed.trackId,
-    );
-
-    if (!mounted) return;
-
-    if (file == null) {
-      final fullPath = [widget.parsed.host, ...widget.parsed.folders].join('/');
-      setState(() {
-        _error = 'Track not found.\n\n'
-            'Searched in:\n'
-            '${widget.mediaRoot}/$fullPath/\n\n'
-            'Filename must start with\n"${widget.parsed.trackId}".';
-        _loading = false;
-      });
-      return;
-    }
-
-    final folderName = p.basename(file.parent.path);
-    final underscoreIdx = folderName.indexOf('_');
-
-    AudioMetadata? tags;
     try {
-      tags = readMetadata(file, getImage: true);
-    } catch (_) {}
+      final file = widget.file;
 
-    setState(() {
-      _file = file;
-      _loading = false;
-      _tags = tags;
-      _gameName = underscoreIdx != -1
-          ? folderName.substring(underscoreIdx + 1)
-          : folderName;
-    });
+      if (!mounted) return;
 
-    final startOffset = widget.prefs.getInt('playbackStartOffset') ?? 0;
-    await _player.play(
-      DeviceFileSource(file.path),
-      position: Duration(seconds: startOffset),
-    );
-  }
-
-  Future<void> _seekRelative(int seconds) async {
-    final newPos = _pos + Duration(seconds: seconds);
-    await _player.seek(newPos < Duration.zero ? Duration.zero : newPos);
-  }
-
-  Future<void> _scanAndPlay() async {
-    final result = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const ScannerPage()),
-    );
-    if (result != null && mounted) {
-      final parsed = parseUrl(result);
-      if (parsed == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invalid URL format')),
-        );
-        return;
+      if (!await file.exists()) {
+        throw Exception('Audio file not found: ${file.path}');
       }
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PlayerPage(
-            parsed: parsed,
-            mediaRoot: widget.mediaRoot,
-            prefs: widget.prefs,
-          ),
-        ),
+
+      AudioMetadata? tags;
+      try {
+        tags = readMetadata(file, getImage: true);
+      } catch (_) {}
+
+      setState(() {
+        _file = file;
+        _loading = false;
+        _tags = tags;
+      });
+
+      final startOffset = widget.prefs.getInt('playbackStartOffset') ?? 0;
+      await _player.play(
+        DeviceFileSource(file.path),
+        position: Duration(seconds: startOffset),
       );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString();
+      });
     }
   }
+
+    Future<void> _seekRelative(int seconds) async {
+      final newPos = _pos + Duration(seconds: seconds);
+      await _player.seek(newPos < Duration.zero ? Duration.zero : newPos);
+    }
+
+    Future<void> _scanAndPlay() async {
+      final result = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => const ScannerPage()),
+      );
+
+      if (result == null || !mounted) return;
+
+      final outcome =
+          await widget.processScannedUrlUseCase.execute(result);
+
+      if (!mounted) return;
+
+      switch (outcome) {
+        case TrackResolved(:final file, :final parsed):
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PlayerPage(
+                file: file,
+                prefs: widget.prefs,
+                trackId: parsed.trackId.toString(),
+                gameName: parsed.folders.isNotEmpty
+                    ? parsed.folders.last
+                    : null,
+                processScannedUrlUseCase:
+                    widget.processScannedUrlUseCase,
+              ),
+            ),
+          );
+
+        case PackActivated(:final pack):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Audiopack "${pack.name}" aktiviert.')),
+          );
+
+        case InvalidUrl():
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invalid URL format')),
+          );
+
+        case TrackNotFound():
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Track not found')),
+          );
+      }
+    }
 
   Future<bool> _ensurePermission() async {
     if (await Permission.audio.isGranted || await Permission.storage.isGranted) {
@@ -197,13 +215,29 @@ class _PlayerPageState extends State<PlayerPage> {
     await _player.resume();
   }
 
+  String get _trackDisplay {
+    final id = widget.trackId;
+    if (id == null) return '';
+
+    return int.tryParse(id)?.toString() ?? id;
+  }
+
+  String get _displayGameName {
+    if (widget.gameName != null) return widget.gameName!;
+
+    final folderName = p.basename(widget.file.parent.path);
+    final underscoreIdx = folderName.indexOf('_');
+
+    return underscoreIdx != -1
+        ? folderName.substring(underscoreIdx + 1)
+        : folderName;
+  }
+
   void _showInfoDialog() {
     if (_file == null) return;
 
     final size = _file!.lengthSync();
     final sizeStr = formatBytes(size, 2);
-    final trackDisplay =
-        int.tryParse(widget.parsed.trackId.toString()) ?? widget.parsed.trackId;
     final hasCover = _tags?.pictures.isNotEmpty == true;
 
     showDialog(
@@ -237,8 +271,8 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                   ),
                 ),
-              _infoRow('Track #', trackDisplay.toString()),
-              _infoRow('Game Set', _gameName ?? (widget.parsed.folders.isNotEmpty ? widget.parsed.folders.last : 'Root')),
+              _infoRow('Track #', _trackDisplay),
+              _infoRow('Game Set', _displayGameName),
               if (_tags?.title != null && _tags!.title!.isNotEmpty)
                 _infoRow('Title', _tags!.title!),
               if (_tags?.artist != null && _tags!.artist!.isNotEmpty)
@@ -284,7 +318,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final trackDisplay = int.tryParse(widget.parsed.trackId.toString()) ?? widget.parsed.trackId;
+    final trackDisplay = _trackDisplay;
 
     return Scaffold(
       appBar: AppBar(
@@ -296,7 +330,7 @@ class _PlayerPageState extends State<PlayerPage> {
               child: SizedBox(
                 height: 24,
                 child: Marquee(
-                  text: '#$trackDisplay  ·  ${_gameName ?? (widget.parsed.folders.isNotEmpty ? widget.parsed.folders.last : 'Root')}',
+                  text: '#$trackDisplay  ·  $_displayGameName',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.normal,
                         color: cs.onPrimaryContainer,
@@ -367,7 +401,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final maxMs = _dur.inMilliseconds.toDouble();
     final curMs =
     _pos.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
-    final trackDisplay = int.tryParse(widget.parsed.trackId.toString()) ?? widget.parsed.trackId;
+    final trackDisplay = _trackDisplay;
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -411,7 +445,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 .bodySmall
                 ?.copyWith(color: Colors.grey)),
         Text(
-          _gameName ?? (widget.parsed.folders.isNotEmpty ? widget.parsed.folders.last : 'Root'),
+          _displayGameName,
           style: Theme.of(context)
               .textTheme
               .titleLarge

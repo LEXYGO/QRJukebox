@@ -1,6 +1,13 @@
 import 'dart:io';
 import 'package:path/path.dart' as path;
 
+typedef TrackFileFinder = Future<File?> Function({
+  required String mediaRoot,
+  required String host,
+  required List<String> folders,
+  required String trackId,
+});
+
 /// Resolves the local audio file by traversing the folder structure.
 Future<File?> findTrackFile({
   required String mediaRoot,
@@ -45,7 +52,7 @@ Future<File?> findTrackFile({
   await for (final entity in currentDir!.list()) {
     if (entity is! File) continue;
     final ext = path.extension(entity.path).toLowerCase();
-    if (!['.mp3', '.m4a', '.wav', '.flac'].contains(ext)) continue;
+    if (!['.mp3', '.m4a', '.ogg', '.wav', '.flac'].contains(ext)) continue;
 
     final name = path.basenameWithoutExtension(entity.path).toLowerCase();
     if (name == trackId.toLowerCase() || name.startsWith('${trackId.toLowerCase()}_')) {
