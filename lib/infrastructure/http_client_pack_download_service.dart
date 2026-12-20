@@ -32,34 +32,58 @@ class HttpClientPackDownloadService implements PackDownloadService {
       '${downloadDirectory.path}$separator$filename',
     );
 
-    const maxRetries = 3;
+    final temporaryFilePath =
+        '${downloadDirectory.path}$separator.$packId-$filename.part';
+
+    const maxRetries = 5;
     int attempt = 0;
 
     while (true) {
       attempt++;
-      final temporaryFile = File(
-        '${downloadDirectory.path}$separator'
-        '.$packId-${DateTime.now().microsecondsSinceEpoch}.part',
-      );
+      final temporaryFile = File(temporaryFilePath);
 
       final client = httpClientFactory()
         ..connectionTimeout = const Duration(seconds: 30);
 
       try {
         final request = await client.getUrl(url);
+
+        var existingBytes = 0;
+        if (await temporaryFile.exists()) {
+          existingBytes = await temporaryFile.length();
+          if (existingBytes > 0) {
+            request.headers.set(HttpHeaders.rangeHeader, 'bytes=$existingBytes-');
+          }
+        }
+
         final response = await request.close();
 
-        if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (response.statusCode != HttpStatus.ok &&
+            response.statusCode != HttpStatus.partialContent) {
           throw HttpException(
             'Pack download failed with HTTP ${response.statusCode}',
             uri: url,
           );
         }
 
-        var downloadedBytes = 0;
-        final totalContentLength =
-            response.contentLength > 0 ? response.contentLength : null;
-        final sink = temporaryFile.openWrite();
+        final isPartial = response.statusCode == HttpStatus.partialContent;
+        if (!isPartial) {
+          existingBytes = 0;
+        }
+
+        var downloadedBytes = existingBytes;
+        int? totalContentLength;
+        final contentLengthHeader =
+            response.headers.value(HttpHeaders.contentLengthHeader);
+        if (contentLengthHeader != null) {
+          final len = int.tryParse(contentLengthHeader);
+          if (len != null) {
+            totalContentLength = isPartial ? existingBytes + len : len;
+          }
+        }
+
+        final mode = isPartial ? FileMode.writeOnlyAppend : FileMode.writeOnly;
+        final sink = temporaryFile.openWrite(mode: mode);
 
         await response.forEach((chunk) {
           downloadedBytes += chunk.length;
@@ -86,9 +110,6 @@ class HttpClientPackDownloadService implements PackDownloadService {
         return await temporaryFile.rename(targetFile.path);
       } catch (e) {
         client.close(force: true);
-        if (await temporaryFile.exists()) {
-          await temporaryFile.delete();
-        }
 
         if (attempt < maxRetries &&
             (e is SocketException ||
@@ -96,6 +117,10 @@ class HttpClientPackDownloadService implements PackDownloadService {
                 e is TimeoutException)) {
           await Future.delayed(Duration(seconds: attempt * 2));
           continue;
+        }
+
+        if (await temporaryFile.exists()) {
+          await temporaryFile.delete();
         }
         rethrow;
       }
