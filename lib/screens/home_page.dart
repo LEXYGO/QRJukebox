@@ -317,28 +317,35 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _hasActiveSources ? Icons.folder_rounded : Icons.folder_off,
-                    size: 16,
-                    color: _hasActiveSources ? Colors.green : Colors.orange,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      _hasActiveSources
-                          ? _activeSourceNames.join(', ')
-                          : 'No media source configured',
-                      key: const Key('mediaFolderText'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              InkWell(
+                onTap: _openAudioSources,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _hasActiveSources ? Icons.folder_rounded : Icons.folder_off,
+                        size: 16,
                         color: _hasActiveSources ? Colors.green : Colors.orange,
                       ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          _hasActiveSources
+                              ? _activeSourceNames.join(', ')
+                              : 'No media source configured',
+                          key: const Key('mediaFolderText'),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: _hasActiveSources ? Colors.green : Colors.orange,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               const SizedBox(height: 36),
               SizedBox(
