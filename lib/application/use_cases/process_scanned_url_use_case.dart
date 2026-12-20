@@ -10,10 +10,12 @@ sealed class ScanOutcome {}
 class TrackResolved extends ScanOutcome {
   final File file;
   final ParsedTrackUrl parsed;
+  final String gameName;
 
   TrackResolved({
     required this.file,
     required this.parsed,
+    required this.gameName,
   });
 }
 
@@ -48,15 +50,16 @@ class ProcessScannedUrlUseCase {
 
     switch (parsed) {
       case ParsedTrack(:final data):
-        final file = await resolveTrackUseCase.execute(data);
+        final resolved = await resolveTrackUseCase.execute(data);
 
-        if (file == null) {
+        if (resolved == null) {
           return TrackNotFound();
         }
 
         return TrackResolved(
-          file: file,
+          file: resolved.file,
           parsed: data,
+          gameName: resolved.gameName,
         );
 
       case ParsedPack(:final data):

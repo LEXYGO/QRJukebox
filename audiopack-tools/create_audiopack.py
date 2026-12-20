@@ -78,10 +78,26 @@ def validate_track_codes(input_dir: Path, audio_files: list[Path]) -> list[tuple
     return result
 
 
-def create_archive(input_dir: Path, archive_path: Path, password: str) -> None:
-    """Create an AES-256 encrypted ZIP archive, preserving the host directory."""
+def slugify(text: str) -> str:
+    """Convert text to a safe ASCII pack ID (alphanumeric, underscores, hyphens)."""
+    text = text.lower()
+    replacements = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
+    for orig, repl in replacements.items():
+        text = text.replace(orig, repl)
+    text = re.sub(r"[^a-z0-9._-]+", "_", text)
+    text = re.sub(r"_+", "_", text)
+    return text.strip("._-") or "pack"
+
+
+import json
+
+
+def create_archive(input_dir: Path, archive_path: Path, password: str, tracks: list[tuple[Path, str]], pack_name: str, pack_id: str) -> None:
+    """Create an AES-256 encrypted ZIP archive with pack.json and hash-named audio files at the root."""
     archive_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_root = input_dir.parent
+
+    tracks_map = {}
+
     with pyzipper.AESZipFile(
         archive_path,
         "w",
@@ -90,8 +106,28 @@ def create_archive(input_dir: Path, archive_path: Path, password: str) -> None:
     ) as archive:
         archive.setpassword(password.encode("utf-8"))
         archive.setencryption(pyzipper.WZ_AES, nbits=256)
-        for file in sorted(path for path in input_dir.rglob("*") if path.is_file()):
-            archive.write(file, file.relative_to(archive_root).as_posix())
+
+        for audio_file, code in tracks:
+            digest = hashlib.sha256()
+            with audio_file.open("rb") as f:
+                for chunk in iter(lambda: f.read(65536), b""):
+                    digest.update(chunk)
+            file_hash = digest.hexdigest()[:8]
+            ext = audio_file.suffix.lower()
+            arcname = f"{file_hash}{ext}"
+
+            archive.write(audio_file, arcname)
+            tracks_map[code] = arcname
+
+        full_source_url = f"{PACK_BASE_URL.rstrip('/')}/{quote(archive_path.name)}"
+        metadata = {
+            "id": pack_id,
+            "name": pack_name,
+            "sourceUrl": full_source_url,
+            "tracks": tracks_map,
+        }
+        metadata_bytes = json.dumps(metadata, indent=2).encode("utf-8")
+        archive.writestr("pack.json", metadata_bytes)
 
 
 def create_install_qr_content(archive_path: Path, password: str) -> str:
@@ -244,18 +280,17 @@ def main() -> int:
         audio_files = find_audio_files(input_dir)
         tracks = validate_track_codes(input_dir, audio_files)
 
-        # Use the first gamepack directory as the pack name.
+        # Prompt user for pack name with sensible default and derive safe ASCII pack_id
         gamepacks = sorted(path for path in input_dir.iterdir() if path.is_dir())
-        if len(gamepacks) != 1:
-            raise ValueError(
-                "Expected exactly one gamepack directory directly below "
-                f"{input_dir} (found {len(gamepacks)})."
-            )
-        pack_name = gamepacks[0].name
-        archive_path = output_dir / f"{pack_name}.qrj"
-        track_pdf_path = output_dir / f"{pack_name}-qr-codes.pdf"
+        default_pack_name = gamepacks[0].name if gamepacks else input_dir.name
+        pack_name_input = input(f"Audio pack name [{default_pack_name}]: ").strip()
+        pack_name = pack_name_input if pack_name_input else default_pack_name
+        pack_id = slugify(pack_name)
 
-        create_archive(input_dir, archive_path, password)
+        archive_path = output_dir / f"{pack_id}.qrj"
+        track_pdf_path = output_dir / f"{pack_id}-qr-codes.pdf"
+
+        create_archive(input_dir, archive_path, password, tracks, pack_name, pack_id)
         install_content = create_install_qr_content(archive_path, password)
         create_track_pdf(tracks, input_dir, track_pdf_path, install_content, pack_name)
 

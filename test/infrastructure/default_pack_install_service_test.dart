@@ -267,6 +267,30 @@ void main() {
       expect(downloadService.downloadCalls, 0);
     });
 
+    test('rejects a pack with mismatched sourceUrl in pack.json', () async {
+      final archive = Archive()
+        ..addFile(
+          ArchiveFile.string(
+            'pack.json',
+            jsonEncode({
+              'id': 'test-pack',
+              'name': 'test-pack',
+              'sourceUrl': 'https://tampered.org/packs/test-pack.qrj',
+            }),
+          ),
+        );
+
+      await writeZip(archive);
+
+      await expectLater(
+        install(),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(await _stagingDirectories(packsDirectory), isEmpty);
+      expect(await downloadedArchive.exists(), isFalse);
+    });
+
     test('cleans up the staging directory after extraction fails', () async {
       await writeAesFixture();
 

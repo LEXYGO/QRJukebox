@@ -76,9 +76,11 @@ class DefaultPackInstallService implements PackInstallService {
       }
       await stagingDirectory.rename(destination.path);
 
+      final packName = await _readPackName(destination) ?? id;
+
       return InstalledPack(
         id: id,
-        name: id,
+        name: packName,
         directory: destination.path,
         sourceUrl: url,
       );
@@ -235,12 +237,45 @@ class DefaultPackInstallService implements PackInstallService {
       p.join(directory.path, packMetadataFileName),
     );
 
-    await metadataFile.writeAsString(
-      jsonEncode({
-        'id': id,
-        'name': id,
-        'sourceUrl': sourceUrl.toString(),
-      }),
+    Map<String, dynamic> metadata = {};
+    if (await metadataFile.exists()) {
+      try {
+        metadata =
+            jsonDecode(await metadataFile.readAsString()) as Map<String, dynamic>;
+
+        final extractedUrlStr = metadata['sourceUrl'] as String?;
+        if (extractedUrlStr != null && extractedUrlStr.isNotEmpty) {
+          final extractedUri = Uri.parse(extractedUrlStr);
+          if (extractedUri != sourceUrl) {
+            throw FormatException(
+              'Pack source URL mismatch: expected $sourceUrl but found $extractedUri',
+            );
+          }
+        }
+      } catch (e) {
+        if (e is FormatException) rethrow;
+      }
+    }
+
+    metadata['id'] = id;
+    metadata['name'] = metadata['name'] ?? id;
+    metadata['sourceUrl'] = sourceUrl.toString();
+    metadata['tracks'] = metadata['tracks'] ?? {};
+
+    await metadataFile.writeAsString(jsonEncode(metadata));
+  }
+
+  Future<String?> _readPackName(Directory directory) async {
+    final metadataFile = File(
+      p.join(directory.path, packMetadataFileName),
     );
+    if (await metadataFile.exists()) {
+      try {
+        final json =
+            jsonDecode(await metadataFile.readAsString()) as Map<String, dynamic>;
+        return json['name'] as String?;
+      } catch (_) {}
+    }
+    return null;
   }
 }

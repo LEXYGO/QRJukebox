@@ -157,7 +157,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted) return;
 
       switch (outcome) {
-        case TrackResolved(:final file, :final parsed):
+        case TrackResolved(:final file, :final parsed, :final gameName):
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
@@ -165,9 +165,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 file: file,
                 prefs: widget.prefs,
                 trackId: parsed.trackId.toString(),
-                gameName: parsed.folders.isNotEmpty
-                    ? parsed.folders.last
-                    : null,
+                gameName: gameName,
                 processScannedUrlUseCase:
                     widget.processScannedUrlUseCase,
               ),
@@ -223,7 +221,9 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   String get _displayGameName {
-    if (widget.gameName != null) return widget.gameName!;
+    if (widget.gameName != null && widget.gameName!.isNotEmpty) {
+      return widget.gameName!;
+    }
 
     final folderName = p.basename(widget.file.parent.path);
     final underscoreIdx = folderName.indexOf('_');

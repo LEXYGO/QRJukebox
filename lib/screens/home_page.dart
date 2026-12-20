@@ -121,16 +121,14 @@ class _HomePageState extends State<HomePage> {
 
   void _handleScanOutcome(ScanOutcome outcome) {
     switch (outcome) {
-      case TrackResolved(:final file, :final parsed):
+      case TrackResolved(:final file, :final parsed, :final gameName):
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => widget.createPlayerPage(
             file: file,
             trackId: parsed.trackId.toString(),
-            gameName: parsed.folders.isNotEmpty
-                ? parsed.folders.last
-                : null,
+            gameName: gameName,
           ),
         ),
       );
