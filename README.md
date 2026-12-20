@@ -64,6 +64,9 @@ This project is built with [Flutter](https://flutter.dev) and powered by these a
 - **[wakelock_plus](https://pub.dev/packages/wakelock_plus)** - Prevents the device from sleeping while playing.
 - **[package_info_plus](https://pub.dev/packages/package_info_plus/install)** - To get package version during runtime.
 
+## 🎖️ Credits
+Special thanks to **[@winston-smith](https://github.com/winston-smith)** for the idea and implementation of Audiopacks, and for writing the app's test suite.
+
 ## ⚖️ License
 
 This project is licensed under the **MIT License**.

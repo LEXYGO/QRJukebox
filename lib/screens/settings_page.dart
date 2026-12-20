@@ -223,6 +223,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
+                Text(
+                  'Audiopacks & tests by @winston-smith',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: () => launchUrl(
