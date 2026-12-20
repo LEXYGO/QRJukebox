@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import '../services/pack_download_service.dart';
@@ -31,67 +32,73 @@ class HttpClientPackDownloadService implements PackDownloadService {
       '${downloadDirectory.path}$separator$filename',
     );
 
-    final temporaryFile = File(
-      '${downloadDirectory.path}$separator'
-      '.$packId-${DateTime.now().microsecondsSinceEpoch}.part',
-    );
+    const maxRetries = 3;
+    int attempt = 0;
 
-    final client = httpClientFactory()
-      ..connectionTimeout = const Duration(seconds: 15);
+    while (true) {
+      attempt++;
+      final temporaryFile = File(
+        '${downloadDirectory.path}$separator'
+        '.$packId-${DateTime.now().microsecondsSinceEpoch}.part',
+      );
 
-    try {
-      final request = await client.getUrl(url);
-      final response = await request.close();
+      final client = httpClientFactory()
+        ..connectionTimeout = const Duration(seconds: 30);
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException(
-          'Pack download failed with HTTP '
-          '${response.statusCode}',
-          uri: url,
-        );
+      try {
+        final request = await client.getUrl(url);
+        final response = await request.close();
+
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw HttpException(
+            'Pack download failed with HTTP ${response.statusCode}',
+            uri: url,
+          );
+        }
+
+        var downloadedBytes = 0;
+        final totalContentLength =
+            response.contentLength > 0 ? response.contentLength : null;
+        final sink = temporaryFile.openWrite();
+
+        await response.forEach((chunk) {
+          downloadedBytes += chunk.length;
+          sink.add(chunk);
+          onProgress?.call(downloadedBytes, totalContentLength);
+        });
+
+        await sink.close();
+        client.close(force: true);
+
+        final totalSize = await temporaryFile.length();
+
+        if (totalSize == 0) {
+          throw HttpException(
+            'Downloaded pack is empty',
+            uri: url,
+          );
+        }
+
+        if (await targetFile.exists()) {
+          await targetFile.delete();
+        }
+
+        return await temporaryFile.rename(targetFile.path);
+      } catch (e) {
+        client.close(force: true);
+        if (await temporaryFile.exists()) {
+          await temporaryFile.delete();
+        }
+
+        if (attempt < maxRetries &&
+            (e is SocketException ||
+                e is HttpException ||
+                e is TimeoutException)) {
+          await Future.delayed(Duration(seconds: attempt * 2));
+          continue;
+        }
+        rethrow;
       }
-
-      var downloadedBytes = 0;
-      final totalContentLength =
-          response.contentLength > 0 ? response.contentLength : null;
-      final sink = temporaryFile.openWrite();
-
-      await response.forEach((chunk) {
-        downloadedBytes += chunk.length;
-        sink.add(chunk);
-        onProgress?.call(downloadedBytes, totalContentLength);
-      });
-
-      await sink.close();
-
-      final totalSize = await temporaryFile.length();
-
-      if (totalSize == 0) {
-        throw HttpException(
-          'Downloaded pack is empty',
-          uri: url,
-        );
-      }
-
-      if (await temporaryFile.length() == 0) {
-        throw HttpException(
-          'Downloaded pack is empty',
-          uri: url,
-        );
-      }
-
-      if (await targetFile.exists()) {
-        await targetFile.delete();
-      }
-
-      return await temporaryFile.rename(targetFile.path);
-    } catch (_) {
-      if (await temporaryFile.exists()) {
-        await temporaryFile.delete();
-      }
-      rethrow;
-    } finally {
-      client.close(force: true);
     }
   }
 
