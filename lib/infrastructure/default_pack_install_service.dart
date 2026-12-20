@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -165,22 +166,23 @@ class DefaultPackInstallService implements PackInstallService {
     String password, {
     void Function(int extracted, int? total)? onProgress,
   }) async {
-    final input = InputFileStream(archiveFile.path);
+    final bytes = await archiveFile.readAsBytes();
+    final destinationPath = p.normalize(p.absolute(destination.path));
+    final limitMaxFileCount = maxFileCount;
+    final limitMaxFileSize = maxFileSize;
+    final limitMaxExtractedSize = maxExtractedSize;
 
-    try {
-      final archive = ZipDecoder().decodeStream(
-        input,
+    onProgress?.call(0, null);
+
+    await Isolate.run(() {
+      final archive = ZipDecoder().decodeBytes(
+        bytes,
         password: password,
         verify: true,
       );
 
-      final destinationPath = p.normalize(
-        p.absolute(destination.path),
-      );
-
       var fileCount = 0;
       var extractedSize = 0;
-      final totalEntries = archive.length;
 
       for (final entry in archive) {
         if (entry.isSymbolicLink) {
@@ -210,17 +212,13 @@ class DefaultPackInstallService implements PackInstallService {
         if (entry.isFile) {
           fileCount++;
 
-          if (fileCount % 5 == 0 || fileCount == totalEntries) {
-            onProgress?.call(fileCount, totalEntries);
-          }
-
-          if (fileCount > maxFileCount) {
+          if (fileCount > limitMaxFileCount) {
             throw FormatException(
               'Pack contains too many files',
             );
           }
 
-          if (entry.size > maxFileSize) {
+          if (entry.size > limitMaxFileSize) {
             throw FormatException(
               'Pack contains an oversized file: ${entry.name}',
             );
@@ -228,29 +226,26 @@ class DefaultPackInstallService implements PackInstallService {
 
           extractedSize += entry.size;
 
-          if (extractedSize > maxExtractedSize) {
+          if (extractedSize > limitMaxExtractedSize) {
             throw FormatException(
               'Pack exceeds maximum extracted size',
             );
           }
 
           final outputFile = File(outputPath);
-          await outputFile.parent.create(recursive: true);
+          outputFile.parent.createSync(recursive: true);
 
-          final output = OutputFileStream(outputFile.path);
-
-          try {
-            entry.writeContent(output);
-          } finally {
-            output.closeSync();
+          final content = entry.content as List<int>?;
+          if (content != null) {
+            outputFile.writeAsBytesSync(content);
           }
         } else {
-          await Directory(outputPath).create(recursive: true);
+          Directory(outputPath).createSync(recursive: true);
         }
       }
-    } finally {
-      input.closeSync();
-    }
+    });
+
+    onProgress?.call(100, 100);
   }
 
   Future<void> _writePackMetadata({
