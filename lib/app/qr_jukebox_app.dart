@@ -171,7 +171,8 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
 
     _processScannedUrlUseCase = ProcessScannedUrlUseCase(
       resolveTrackUseCase: _resolveTrackUseCase,
-      activatePackUseCase: _activatePackUseCase
+      activatePackUseCase: _activatePackUseCase,
+      installedPackRepository: _installedPackRepository,
     );
 
     _removeCustomDirectoryUseCase = RemoveCustomDirectoryUseCase(

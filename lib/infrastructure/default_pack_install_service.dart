@@ -166,86 +166,132 @@ class DefaultPackInstallService implements PackInstallService {
     String password, {
     void Function(int extracted, int? total)? onProgress,
   }) async {
-    final bytes = await archiveFile.readAsBytes();
+    final filePath = archiveFile.path;
     final destinationPath = p.normalize(p.absolute(destination.path));
     final limitMaxFileCount = maxFileCount;
     final limitMaxFileSize = maxFileSize;
     final limitMaxExtractedSize = maxExtractedSize;
 
-    onProgress?.call(0, null);
+    final receivePort = ReceivePort();
 
-    await Isolate.run(() {
-      final archive = ZipDecoder().decodeBytes(
-        bytes,
-        password: password,
-        verify: true,
-      );
+    await Isolate.spawn(_extractionWorker, [
+      receivePort.sendPort,
+      filePath,
+      destinationPath,
+      password,
+      limitMaxFileCount,
+      limitMaxFileSize,
+      limitMaxExtractedSize,
+    ]);
 
-      var fileCount = 0;
-      var extractedSize = 0;
-
-      for (final entry in archive) {
-        if (entry.isSymbolicLink) {
-          throw FormatException(
-            'Symbolic links are not allowed: ${entry.name}',
-          );
-        }
-
-        if (entry.name.contains('\\') || entry.name.contains('\u0000')) {
-          throw FormatException(
-            'Invalid path in pack archive: ${entry.name}',
-          );
-        }
-
-        final outputPath = p.normalize(
-          p.join(destinationPath, entry.name),
-        );
-
-        if (p.isAbsolute(entry.name) ||
-            (outputPath != destinationPath &&
-                !p.isWithin(destinationPath, outputPath))) {
-          throw FormatException(
-            'Invalid path in pack archive: ${entry.name}',
-          );
-        }
-
-        if (entry.isFile) {
-          fileCount++;
-
-          if (fileCount > limitMaxFileCount) {
-            throw FormatException(
-              'Pack contains too many files',
-            );
-          }
-
-          if (entry.size > limitMaxFileSize) {
-            throw FormatException(
-              'Pack contains an oversized file: ${entry.name}',
-            );
-          }
-
-          extractedSize += entry.size;
-
-          if (extractedSize > limitMaxExtractedSize) {
-            throw FormatException(
-              'Pack exceeds maximum extracted size',
-            );
-          }
-
-          final outputFile = File(outputPath);
-          outputFile.parent.createSync(recursive: true);
-
-          final content = entry.content as List<int>?;
-          if (content != null) {
-            outputFile.writeAsBytesSync(content);
-          }
-        } else {
-          Directory(outputPath).createSync(recursive: true);
+    await for (final message in receivePort) {
+      if (message is Map<String, dynamic>) {
+        final type = message['type'];
+        if (type == 'progress') {
+          onProgress?.call(message['extracted'] as int, message['total'] as int);
+        } else if (type == 'done') {
+          receivePort.close();
+          break;
+        } else if (type == 'password_error') {
+          receivePort.close();
+          throw ArchivePasswordException('Password error');
+        } else if (type == 'error') {
+          receivePort.close();
+          final err = message['error'];
+          throw err is String ? FormatException(err) : Exception(err.toString());
         }
       }
-    });
+    }
+  }
 
-    onProgress?.call(100, 100);
+  static void _extractionWorker(List<dynamic> args) {
+    final sendPort = args[0] as SendPort;
+    final filePath = args[1] as String;
+    final destinationPath = args[2] as String;
+    final password = args[3] as String;
+    final maxFileCount = args[4] as int;
+    final maxFileSize = args[5] as int;
+    final maxExtractedSize = args[6] as int;
+
+    try {
+      final input = InputFileStream(filePath);
+      try {
+        final archive = ZipDecoder().decodeStream(
+          input,
+          password: password,
+          verify: true,
+        );
+
+        var fileCount = 0;
+        var extractedSize = 0;
+        final totalEntries = archive.where((e) => e.isFile).length;
+
+        for (final entry in archive) {
+          if (entry.isSymbolicLink) {
+            throw 'Symbolic links are not allowed: ${entry.name}';
+          }
+
+          if (entry.name.contains('\\') || entry.name.contains('\u0000')) {
+            throw 'Invalid path in pack archive: ${entry.name}';
+          }
+
+          final outputPath = p.normalize(
+            p.join(destinationPath, entry.name),
+          );
+
+          if (p.isAbsolute(entry.name) ||
+              (outputPath != destinationPath &&
+                  !p.isWithin(destinationPath, outputPath))) {
+            throw 'Invalid path in pack archive: ${entry.name}';
+          }
+
+          if (entry.isFile) {
+            fileCount++;
+
+            if (fileCount > maxFileCount) {
+              throw 'Pack contains too many files';
+            }
+
+            if (entry.size > maxFileSize) {
+              throw 'Pack contains an oversized file: ${entry.name}';
+            }
+
+            extractedSize += entry.size;
+
+            if (extractedSize > maxExtractedSize) {
+              throw 'Pack exceeds maximum extracted size';
+            }
+
+            final outputFile = File(outputPath);
+            outputFile.parent.createSync(recursive: true);
+
+            final output = OutputFileStream(outputFile.path);
+            try {
+              entry.writeContent(output);
+            } finally {
+              output.closeSync();
+            }
+
+            sendPort.send({
+              'type': 'progress',
+              'extracted': fileCount,
+              'total': totalEntries > 0 ? totalEntries : fileCount,
+            });
+          } else {
+            Directory(outputPath).createSync(recursive: true);
+          }
+        }
+        sendPort.send({'type': 'done'});
+      } finally {
+        input.closeSync();
+      }
+    } catch (e) {
+      if (e is ArchivePasswordException) {
+        sendPort.send({'type': 'password_error'});
+      } else {
+        sendPort.send({'type': 'error', 'error': e.toString()});
+      }
+    }
   }
 
   Future<void> _writePackMetadata({

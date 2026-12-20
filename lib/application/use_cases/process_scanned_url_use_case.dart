@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:qr_jukebox/application/use_cases/activate_pack_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/resolve_track_use_case.dart';
 import 'package:qr_jukebox/domain/entities/installed_pack.dart';
+import 'package:qr_jukebox/domain/repositories/installed_pack_repository.dart';
 import 'package:qr_jukebox/utils/url_parser.dart';
 
 sealed class ScanOutcome {}
@@ -32,11 +33,17 @@ class TrackNotFound extends ScanOutcome {}
 class ProcessScannedUrlUseCase {
   final ResolveTrackUseCase resolveTrackUseCase;
   final ActivatePackUseCase activatePackUseCase;
+  final InstalledPackRepository installedPackRepository;
 
   ProcessScannedUrlUseCase({
     required this.resolveTrackUseCase,
     required this.activatePackUseCase,
+    required this.installedPackRepository,
   });
+
+  Future<bool> isPackInstalled(String packId) async {
+    return await installedPackRepository.getById(packId) != null;
+  }
 
   Future<ScanOutcome> execute(
     String url, {
@@ -64,7 +71,10 @@ class ProcessScannedUrlUseCase {
         );
 
       case ParsedPack(:final data):
-        onPackInstallationChanged?.call(true);
+        final isAlreadyInstalled = await isPackInstalled(data.id);
+        if (!isAlreadyInstalled) {
+          onPackInstallationChanged?.call(true);
+        }
 
         try {
           final pack = await activatePackUseCase.execute(
@@ -73,7 +83,9 @@ class ProcessScannedUrlUseCase {
           );
           return PackActivated(pack);
         } finally {
-          onPackInstallationChanged?.call(false);
+          if (!isAlreadyInstalled) {
+            onPackInstallationChanged?.call(false);
+          }
         }
     }
   }
