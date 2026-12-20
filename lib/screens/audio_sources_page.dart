@@ -23,8 +23,9 @@ class AudioSourcesPage extends StatefulWidget {
   /// Opens the existing QR scanner and returns when the scanner flow finishes.
   final Future<void> Function(
     String url,
-    void Function(bool isInstalling) onInstallationChanged,
-  ) onAudiopackScanned;
+    void Function(bool isInstalling) onInstallationChanged, {
+    void Function(String progressMessage)? onProgress,
+  }) onAudiopackScanned;
 
   /// Opens the platform directory picker and returns the selected path.
   /// Returns null when the user cancels.
@@ -54,6 +55,7 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
   late Future<AudioSources> _audioSources;
   static const _showFolderStructureKey = 'showFolderStructure';
   bool _isInstallingPack = false;
+  String? _installationProgressMessage;
 
   @override
   void initState() {
@@ -169,6 +171,14 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
           if (mounted) {
             setState(() {
               _isInstallingPack = isInstalling;
+              if (!isInstalling) _installationProgressMessage = null;
+            });
+          }
+        },
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() {
+              _installationProgressMessage = progress;
             });
           }
         },
@@ -274,13 +284,16 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
     if (_isInstallingPack) {
       return Scaffold(
         appBar: AppBar(title: const Text('Installing pack')),
-        body: const Center(
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Downloading and installing pack...'),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                _installationProgressMessage ?? 'Downloading and installing pack...',
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),

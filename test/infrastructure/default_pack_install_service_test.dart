@@ -312,7 +312,7 @@ class FakePackDownloadService implements PackDownloadService {
   int downloadCalls = 0;
 
   @override
-  Future<File> download(Uri url) async {
+  Future<File> download(Uri url, {DownloadProgressCallback? onProgress}) async {
     downloadCalls++;
     return file;
   }

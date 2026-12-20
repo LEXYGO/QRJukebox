@@ -233,6 +233,11 @@ class _PlayerPageState extends State<PlayerPage> {
         : folderName;
   }
 
+  bool get _isFromPack {
+    final pathSegments = p.split(_file?.path ?? widget.file.path);
+    return pathSegments.contains('packs');
+  }
+
   void _showInfoDialog() {
     if (_file == null) return;
 
@@ -282,8 +287,10 @@ class _PlayerPageState extends State<PlayerPage> {
               if (_tags?.year != null && _tags!.year!.year != 0)
                 _infoRow('Year', _tags!.year!.year.toString()),
               _infoRow('File Size', sizeStr),
-              _infoRow('File Name', p.basename(_file!.path)),
-              _infoRow('Full Path', _file!.path),
+              if (!_isFromPack) ...[
+                _infoRow('File Name', p.basename(_file!.path)),
+                _infoRow('Full Path', _file!.path),
+              ],
             ],
           ),
         ),

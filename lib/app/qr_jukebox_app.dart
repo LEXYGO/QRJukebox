@@ -193,12 +193,14 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
 
   Future<void> _processAudiopackScan(
     String url,
-    void Function(bool isInstalling) onInstallationChanged,
-  ) async {
+    void Function(bool isInstalling) onInstallationChanged, {
+    void Function(String progressMessage)? onProgress,
+  }) async {
     try {
       final outcome = await _processScannedUrlUseCase.execute(
         url,
         onPackInstallationChanged: onInstallationChanged,
+        onProgress: onProgress,
       );
 
       if (!mounted) return;

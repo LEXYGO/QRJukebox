@@ -14,7 +14,7 @@ class HttpClientPackDownloadService implements PackDownloadService {
   }) : httpClientFactory = httpClientFactory ?? HttpClient.new;
 
   @override
-  Future<File> download(Uri url) async {
+  Future<File> download(Uri url, {DownloadProgressCallback? onProgress}) async {
     _validateUrl(url);
 
     final filename = url.pathSegments.last;
@@ -39,14 +39,9 @@ class HttpClientPackDownloadService implements PackDownloadService {
     final client = httpClientFactory()
       ..connectionTimeout = const Duration(seconds: 15);
 
-    //TODO: Remove print before final Build
-    print('[PackDownload] Starting download from $url');
-
     try {
       final request = await client.getUrl(url);
       final response = await request.close();
-      //TODO: Remove print before final Build#
-      print('[PackDownload] Response status: ${response.statusCode}, content-length: ${response.contentLength}');
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException(
@@ -57,19 +52,19 @@ class HttpClientPackDownloadService implements PackDownloadService {
       }
 
       var downloadedBytes = 0;
+      final totalContentLength =
+          response.contentLength > 0 ? response.contentLength : null;
       final sink = temporaryFile.openWrite();
+
       await response.forEach((chunk) {
         downloadedBytes += chunk.length;
         sink.add(chunk);
-        //TODO: Remove print before final Build
-        print('[PackDownload] Downloaded ${downloadedBytes ~/ 1024 ~/ 1024} MB...');
+        onProgress?.call(downloadedBytes, totalContentLength);
       });
 
       await sink.close();
 
       final totalSize = await temporaryFile.length();
-      //TODO: Remove print before final Build
-      print('[PackDownload] Download finished. Total size: ${totalSize ~/ 1024 ~/ 1024} MB');
 
       if (totalSize == 0) {
         throw HttpException(

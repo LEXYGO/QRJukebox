@@ -16,12 +16,16 @@ class ActivatePackUseCase {
     required this.mediaSourceRepository,
   });
 
-  Future<InstalledPack> execute(ParsedPackUrl pack) async {
+  Future<InstalledPack> execute(
+    ParsedPackUrl pack, {
+    InstallProgressCallback? onProgress,
+  }) async {
     final installedPack = await installedPackRepository.getById(pack.id) ??
         await packInstallService.install(
           url: pack.url,
           expectedChecksum: pack.expectedChecksum,
           password: pack.password,
+          onProgress: onProgress,
         );
 
     await mediaSourceRepository.activate(

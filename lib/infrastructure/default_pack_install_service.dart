@@ -38,12 +38,28 @@ class DefaultPackInstallService implements PackInstallService {
     required Uri url,
     required String expectedChecksum,
     required String password,
+    InstallProgressCallback? onProgress,
   }) async {
     final id = _getPackId(url);
 
     final stagingDirectory = await _createStagingDirectory(id);
 
-    final archiveFile = await downloadService.download(url);
+    onProgress?.call('Downloading pack...');
+
+    final archiveFile = await downloadService.download(
+      url,
+      onProgress: (downloaded, total) {
+        final downloadedMb = (downloaded / (1024 * 1024)).toStringAsFixed(1);
+        if (total != null && total > 0) {
+          final totalMb = (total / (1024 * 1024)).toStringAsFixed(1);
+          final percent = ((downloaded / total) * 100).clamp(0, 100).toInt();
+          onProgress?.call('Downloading pack ($percent% · $downloadedMb / $totalMb MB)...');
+        } else {
+          onProgress?.call('Downloading pack ($downloadedMb MB)...');
+        }
+      },
+    );
+
     final archiveSize = await archiveFile.length();
 
     try {
@@ -51,11 +67,22 @@ class DefaultPackInstallService implements PackInstallService {
         throw FormatException('Pack archive exceeds maximum size');
       }
 
+      onProgress?.call('Verifying SHA-256 checksum...');
       await _verifyChecksum(archiveFile, expectedChecksum);
+
+      onProgress?.call('Extracting audio files...');
       await _extractArchive(
         archiveFile,
         stagingDirectory,
         password,
+        onProgress: (extracted, total) {
+          if (total != null && total > 0) {
+            final percent = ((extracted / total) * 100).clamp(0, 100).toInt();
+            onProgress?.call('Extracting files ($percent% · $extracted / $total)...');
+          } else {
+            onProgress?.call('Extracting files ($extracted)...');
+          }
+        },
       );
 
       await _writePackMetadata(
@@ -135,10 +162,9 @@ class DefaultPackInstallService implements PackInstallService {
   Future<void> _extractArchive(
     File archiveFile,
     Directory destination,
-    String password,
-  ) async {
-    //TODO: Remove print for final build
-    print('[PackInstall] Starting archive extraction and decryption...');
+    String password, {
+    void Function(int extracted, int? total)? onProgress,
+  }) async {
     final input = InputFileStream(archiveFile.path);
 
     try {
@@ -154,6 +180,7 @@ class DefaultPackInstallService implements PackInstallService {
 
       var fileCount = 0;
       var extractedSize = 0;
+      final totalEntries = archive.length;
 
       for (final entry in archive) {
         if (entry.isSymbolicLink) {
@@ -162,8 +189,6 @@ class DefaultPackInstallService implements PackInstallService {
           );
         }
 
-        // ZIP-Einträge verwenden / als Pfadtrenner.
-        // Backslashes und NUL-Bytes lehnen wir ebenfalls ab.
         if (entry.name.contains('\\') || entry.name.contains('\u0000')) {
           throw FormatException(
             'Invalid path in pack archive: ${entry.name}',
@@ -185,8 +210,8 @@ class DefaultPackInstallService implements PackInstallService {
         if (entry.isFile) {
           fileCount++;
 
-          if (fileCount % 10 == 0) {
-            print('[PackInstall] Extracted $fileCount files so now (${extractedSize ~/ 1024 ~/ 1024} MB)...');
+          if (fileCount % 5 == 0 || fileCount == totalEntries) {
+            onProgress?.call(fileCount, totalEntries);
           }
 
           if (fileCount > maxFileCount) {

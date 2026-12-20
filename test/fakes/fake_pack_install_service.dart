@@ -15,6 +15,7 @@ class FakePackInstallService implements PackInstallService {
     required Uri url,
     required String expectedChecksum,
     required String password,
+    InstallProgressCallback? onProgress,
   }) async {
     installCalls++;
     lastUrl = url;

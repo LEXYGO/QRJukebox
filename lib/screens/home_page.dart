@@ -54,6 +54,7 @@ class _HomePageState extends State<HomePage> {
   }).toList();
 
   bool _isInstallingPack = false;
+  String? _installationProgress;
 
   @override
   void initState() {
@@ -100,7 +101,15 @@ class _HomePageState extends State<HomePage> {
         url,
         onPackInstallationChanged: (isInstalling) {
           if (mounted) {
-            setState(() => _isInstallingPack = isInstalling);
+            setState(() {
+              _isInstallingPack = isInstalling;
+              if (!isInstalling) _installationProgress = null;
+            });
+          }
+        },
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() => _installationProgress = progress);
           }
         },
       );
@@ -216,13 +225,16 @@ class _HomePageState extends State<HomePage> {
     if (_isInstallingPack) {
       return Scaffold(
         appBar: AppBar(title: const Text('Installing pack')),
-        body: const Center(
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Downloading and installing pack...'),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                _installationProgress ?? 'Downloading and installing pack...',
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),

@@ -41,6 +41,7 @@ class ProcessScannedUrlUseCase {
   Future<ScanOutcome> execute(
     String url, {
     void Function(bool isInstallingPack)? onPackInstallationChanged,
+    void Function(String progressMessage)? onProgress,
   }) async {
     final parsed = parseUrl(url);
 
@@ -66,7 +67,10 @@ class ProcessScannedUrlUseCase {
         onPackInstallationChanged?.call(true);
 
         try {
-          final pack = await activatePackUseCase.execute(data);
+          final pack = await activatePackUseCase.execute(
+            data,
+            onProgress: onProgress,
+          );
           return PackActivated(pack);
         } finally {
           onPackInstallationChanged?.call(false);

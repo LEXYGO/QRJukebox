@@ -49,7 +49,7 @@ void main() {
         removeCustomDirectory: removeDirectory,
         removeInstalledPack: removePack,
         scanAudiopack: (_) async => 'test-url',
-        onAudiopackScanned: (url, onInstallationChanged) async {
+        onAudiopackScanned: (url, onInstallationChanged, {onProgress}) async {
           scanCalls++;
           onInstallationChanged(true);
           onInstallationChanged(false);
