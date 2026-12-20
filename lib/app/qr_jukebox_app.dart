@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_jukebox/application/use_cases/activate_media_source_use_case.dart';
@@ -27,6 +28,7 @@ import 'package:qr_jukebox/screens/home_page.dart';
 import 'package:qr_jukebox/screens/player_page.dart';
 import 'package:qr_jukebox/screens/scanner_page.dart';
 import 'package:qr_jukebox/screens/settings_page.dart';
+import 'package:qr_jukebox/services/deep_link_service.dart';
 import 'package:qr_jukebox/services/track_finder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,6 +65,8 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
   late final ResolveTrackUseCase _resolveTrackUseCase;
 
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _deepLinkService = DeepLinkService();
 
   bool _dependenciesReady = false;
 
@@ -72,6 +76,38 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
   void initState() {
     super.initState();
     _initializeDependencies();
+    _initDeepLinkListener();
+  }
+
+  void _initDeepLinkListener() {
+    _deepLinkService.listen(onDeepLink: (uri) async {
+      await _handleDeepLink(uri);
+    });
+
+    _deepLinkService.getInitialUri().then((uri) {
+      if (uri != null && uri.isNotEmpty) {
+        Future.doWhile(() async {
+          if (_dependenciesReady) {
+            await _handleDeepLink(uri);
+            return false;
+          }
+          await Future.delayed(const Duration(milliseconds: 100));
+          return true;
+        });
+      }
+    });
+  }
+
+  String? pendingDeepLinkUrl;
+  final homePageKey = GlobalKey<State<HomePage>>();
+
+  Future<void> _handleDeepLink(String url) async {
+    final homeState = homePageKey.currentState;
+    if (homeState != null) {
+      await (homeState as dynamic).processDeepLink(url);
+    } else {
+      pendingDeepLinkUrl = url;
+    }
   }
 
   Future<void> _initializeDependencies() async {
@@ -327,6 +363,7 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
         return MaterialApp(
           title: 'QR Jukebox',
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
           scaffoldMessengerKey: _scaffoldMessengerKey,
           theme: ThemeData(
             colorScheme: lightColorScheme,
@@ -340,6 +377,7 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
           ),
           themeMode: themeMode,
           home: HomePage(
+            key: homePageKey,
             prefs: widget.prefs,
             processScannedUrlUseCase: _processScannedUrlUseCase,
             loadAudioSourcesUseCase: _loadAudioSourcesUseCase,

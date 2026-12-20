@@ -7,8 +7,10 @@ import 'package:qr_jukebox/screens/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path/path.dart' as path;
 
+import 'package:qr_jukebox/app/qr_jukebox_app.dart';
 import 'package:qr_jukebox/screens/scanner_page.dart';
 import 'package:qr_jukebox/screens/player_page.dart';
+import 'package:qr_jukebox/utils/url_parser.dart';
 
 class HomePage extends StatefulWidget {
   final SharedPreferences prefs;
@@ -60,6 +62,19 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadAudioSources();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final appState = QRJukeboxApp.of(context);
+      if (appState?.pendingDeepLinkUrl != null) {
+        final url = appState!.pendingDeepLinkUrl!;
+        appState.pendingDeepLinkUrl = null;
+        _processUrl(url);
+      }
+    });
+  }
+
+  Future<void> processDeepLink(String url) async {
+    await _processUrl(url);
   }
 
   Future<void> _loadAudioSources() async {
@@ -96,6 +111,33 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _processUrl(String url) async {
+    final parsed = parseUrl(url);
+    if (parsed is ParsedPack) {
+      final shouldInstall = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Install Audio Pack?'),
+          content: Text(
+            'Do you really want to install the following audio pack?\n\n${parsed.data.url}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Install'),
+            ),
+          ],
+        ),
+      );
+
+      if (shouldInstall != true) {
+        return;
+      }
+    }
+
     try {
       final outcome = await widget.processScannedUrlUseCase.execute(
         url,
