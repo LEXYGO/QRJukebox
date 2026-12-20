@@ -31,7 +31,13 @@ class ResolveTrackUseCase {
   Future<ResolvedTrack?> execute(ParsedTrackUrl track) async {
     final activeSources = await mediaSourceRepository.getActive();
 
-    for (final source in activeSources) {
+    // Packs first (fast map lookup), then custom directories (folder scan).
+    final orderedSources = [
+      ...activeSources.whereType<InstalledPackMediaSource>(),
+      ...activeSources.whereType<CustomDirectoryMediaSource>(),
+    ];
+
+    for (final source in orderedSources) {
       switch (source) {
         case CustomDirectoryMediaSource(:final directory):
           final file = await trackFileFinder(
