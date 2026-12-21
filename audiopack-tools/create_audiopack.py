@@ -92,7 +92,35 @@ def slugify(text: str) -> str:
 import json
 
 
-def create_archive(input_dir: Path, archive_path: Path, password: str, tracks: list[tuple[Path, str]], pack_name: str, pack_id: str) -> None:
+def find_packcover(input_dir: Path, explicit_path: Path | None) -> Path | None:
+    if explicit_path:
+        path = explicit_path.expanduser().resolve()
+        if not path.is_file():
+            raise ValueError(f"Specified pack cover image does not exist: {path}")
+        return path
+
+    candidates = ["packcover", "cover"]
+    extensions = [".png", ".jpg", ".jpeg", ".webp"]
+    search_dirs = [input_dir] + [d for d in input_dir.iterdir() if d.is_dir()]
+
+    for d in search_dirs:
+        for name in candidates:
+            for ext in extensions:
+                candidate = d / f"{name}{ext}"
+                if candidate.is_file():
+                    return candidate
+    return None
+
+
+def create_archive(
+    input_dir: Path,
+    archive_path: Path,
+    password: str,
+    tracks: list[tuple[Path, str]],
+    pack_name: str,
+    pack_id: str,
+    packcover_file: Path | None = None,
+) -> None:
     """Create an AES-256 encrypted ZIP archive with pack.json and hash-named audio files at the root."""
     archive_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -119,6 +147,12 @@ def create_archive(input_dir: Path, archive_path: Path, password: str, tracks: l
             archive.write(audio_file, arcname)
             tracks_map[code] = arcname
 
+        packcover_arcname = None
+        if packcover_file and packcover_file.is_file():
+            ext = packcover_file.suffix.lower()
+            packcover_arcname = f"packcover{ext}"
+            archive.write(packcover_file, packcover_arcname)
+
         full_source_url = f"{PACK_BASE_URL.rstrip('/')}/{quote(archive_path.name)}"
         metadata = {
             "id": pack_id,
@@ -126,6 +160,9 @@ def create_archive(input_dir: Path, archive_path: Path, password: str, tracks: l
             "sourceUrl": full_source_url,
             "tracks": tracks_map,
         }
+        if packcover_arcname:
+            metadata["packcover"] = packcover_arcname
+
         metadata_bytes = json.dumps(metadata, indent=2).encode("utf-8")
         archive.writestr("pack.json", metadata_bytes)
 
@@ -259,6 +296,11 @@ def main() -> int:
         "-p", "--password",
         help="Archive password (if omitted, it is requested interactively)",
     )
+    parser.add_argument(
+        "--packcover",
+        type=Path,
+        help="Path to pack cover image (default: auto-detected from input_dir)",
+    )
     args = parser.parse_args()
 
     input_dir = args.input_dir.expanduser().resolve()
@@ -279,6 +321,7 @@ def main() -> int:
     try:
         audio_files = find_audio_files(input_dir)
         tracks = validate_track_codes(input_dir, audio_files)
+        packcover_file = find_packcover(input_dir, args.packcover)
 
         # Prompt user for pack name with sensible default and derive safe ASCII pack_id
         gamepacks = sorted(path for path in input_dir.iterdir() if path.is_dir())
@@ -290,7 +333,7 @@ def main() -> int:
         archive_path = output_dir / f"{pack_id}.qrj"
         track_pdf_path = output_dir / f"{pack_id}-qr-codes.pdf"
 
-        create_archive(input_dir, archive_path, password, tracks, pack_name, pack_id)
+        create_archive(input_dir, archive_path, password, tracks, pack_name, pack_id, packcover_file)
         install_content = create_install_qr_content(archive_path, password)
         create_track_pdf(tracks, input_dir, track_pdf_path, install_content, pack_name)
 

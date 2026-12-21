@@ -89,6 +89,25 @@ void main() {
       );
     });
 
+    test('parses packcover property from pack.json', () async {
+      final directory = Directory(p.join(packsDirectory.path, 'mozart_cover'));
+      await directory.create();
+      final metadataFile = File(p.join(directory.path, packMetadataFileName));
+      await metadataFile.writeAsString(
+        jsonEncode({
+          'id': 'mozart_cover',
+          'name': 'Mozart Edition',
+          'sourceUrl': sourceUrl,
+          'packcover': 'packcover.png',
+        }),
+      );
+
+      final pack = await repository.getById('mozart_cover');
+      expect(pack, isNotNull);
+      expect(pack!.packCoverPath, 'packcover.png');
+      expect(pack.packCoverFile?.path, p.join(directory.path, 'packcover.png'));
+    });
+
     test('returns an empty list if packs directory does not exist', () async {
       await packsDirectory.delete();
 

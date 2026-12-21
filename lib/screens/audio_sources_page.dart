@@ -5,6 +5,7 @@ import 'package:qr_jukebox/application/use_cases/deactivate_media_source_use_cas
 import 'package:qr_jukebox/application/use_cases/load_audio_sources_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/remove_custom_directory_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/remove_installed_pack_use_case.dart';
+import 'package:qr_jukebox/domain/entities/installed_pack.dart';
 import 'package:qr_jukebox/domain/entities/media_source.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -157,6 +158,66 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
     } catch (error) {
       _showError('Could not remove audio pack', error);
     }
+  }
+
+  void _showPackDetails(InstalledPack pack) {
+    final packCover = pack.packCoverFile;
+    final hasCover = packCover != null && packCover.existsSync();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(pack.name),
+        content: SingleChildScrollView(
+          child: ListBody(
+            children: [
+              if (hasCover)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      packCover,
+                      height: 180,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+              _detailRow('Pack ID', pack.id),
+              _detailRow('Tracks', '${pack.tracks.length} tracks'),
+              _detailRow('Source URL', pack.sourceUrl.toString()),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          SelectableText(value, style: const TextStyle(fontSize: 14)),
+        ],
+      ),
+    );
   }
 
   Future<void> _scanAudiopack() async {
@@ -351,10 +412,23 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
                   final source = InstalledPackMediaSource(packId: pack.id);
                   final isActive = _isActive(source, sources.activeSources);
                   final colorScheme = Theme.of(context).colorScheme;
+                  final hasCover = pack.packCoverFile != null &&
+                      pack.packCoverFile!.existsSync();
 
                   return Card(
                     child: ListTile(
-                      leading: const Icon(Icons.library_music),
+                      onTap: () => _showPackDetails(pack),
+                      leading: hasCover
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(
+                                pack.packCoverFile!,
+                                width: 40,
+                                height: 40,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          : const Icon(Icons.library_music),
                       title: Text(pack.name),
                       subtitle: Text(pack.id),
                       trailing: Row(

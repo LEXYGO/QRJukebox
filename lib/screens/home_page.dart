@@ -172,7 +172,7 @@ class _HomePageState extends State<HomePage> {
 
   void _handleScanOutcome(ScanOutcome outcome) {
     switch (outcome) {
-      case TrackResolved(:final file, :final parsed, :final gameName):
+      case TrackResolved(:final file, :final parsed, :final gameName, :final packCoverFile):
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -180,6 +180,7 @@ class _HomePageState extends State<HomePage> {
             file: file,
             trackId: parsed.trackId.toString(),
             gameName: gameName,
+            packCoverFile: packCoverFile,
           ),
         ),
       );

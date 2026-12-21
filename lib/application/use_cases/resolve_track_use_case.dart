@@ -10,10 +10,12 @@ import 'package:qr_jukebox/utils/url_parser.dart';
 class ResolvedTrack {
   final File file;
   final String gameName;
+  final File? packCoverFile;
 
   const ResolvedTrack({
     required this.file,
     required this.gameName,
+    this.packCoverFile,
   });
 }
 
@@ -74,7 +76,11 @@ class ResolveTrackUseCase {
           if (relativePath != null) {
             final file = File(p.join(pack.directory, relativePath));
             if (await file.exists()) {
-              return ResolvedTrack(file: file, gameName: pack.name);
+              return ResolvedTrack(
+                file: file,
+                gameName: pack.name,
+                packCoverFile: pack.packCoverFile,
+              );
             }
           }
       }

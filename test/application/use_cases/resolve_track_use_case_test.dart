@@ -117,6 +117,33 @@ void main() {
         expect(finderCalls, 0);
       });
 
+  test('returns packCoverFile when resolved track comes from a pack with packcover',
+          () async {
+        final packDir = Directory(p.join(tempDirectory.path, 'packs', 'mozart_cover'));
+        await File(p.join(packDir.path, 'audio/00015.mp3')).create(recursive: true);
+        await File(p.join(packDir.path, 'packcover.png')).create(recursive: true);
+
+        final pack = InstalledPack(
+          id: 'mozart_cover',
+          name: 'Mozart Edition',
+          directory: packDir.path,
+          sourceUrl: Uri.parse('https://example.com/mozart_cover.qrj'),
+          packCoverPath: 'packcover.png',
+          tracks: {trackKey: 'audio/00015.mp3'},
+        );
+        installedPackRepository.packs.add(pack);
+
+        mediaSourceRepository.activeSources.add(
+          InstalledPackMediaSource(packId: pack.id),
+        );
+
+        final result = await useCase.execute(parsedTrack());
+
+        expect(result, isNotNull);
+        expect(result!.packCoverFile, isNotNull);
+        expect(result.packCoverFile!.path, p.join(packDir.path, 'packcover.png'));
+      });
+
   test('falls back to the directory if no active pack has the track',
           () async {
         final pack = await createPack(

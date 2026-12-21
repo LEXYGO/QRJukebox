@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:qr_jukebox/application/use_cases/process_scanned_url_use_case.dart';
@@ -17,6 +18,7 @@ typedef PlayerPageFactory = Widget Function({
   required File file,
   required String trackId,
   String? gameName,
+  File? packCoverFile,
 });
 
 class PlayerPage extends StatefulWidget {
@@ -25,6 +27,7 @@ class PlayerPage extends StatefulWidget {
   final ProcessScannedUrlUseCase processScannedUrlUseCase;
   final String? trackId;
   final String? gameName;
+  final File? packCoverFile;
 
   const PlayerPage({
     super.key,
@@ -33,6 +36,7 @@ class PlayerPage extends StatefulWidget {
     required this.processScannedUrlUseCase,
     this.trackId,
     this.gameName,
+    this.packCoverFile,
   });
 
   @override
@@ -48,7 +52,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _completed = false;
   String? _error;
   bool _playing = false;
-  Duration _pos = Duration.zero;
+  final ValueNotifier<Duration> _posNotifier = ValueNotifier<Duration>(Duration.zero);
   Duration _dur = Duration.zero;
   final Stopwatch _stopwatch = Stopwatch();
 
@@ -66,7 +70,7 @@ class _PlayerPageState extends State<PlayerPage> {
     });
 
     _player.onPositionChanged.listen((playerDuration) {
-      if (mounted) setState(() => _pos = playerDuration);
+      _posNotifier.value = playerDuration;
     });
     _player.onDurationChanged.listen((playerDuration) {
       if (mounted) setState(() => _dur = playerDuration);
@@ -77,7 +81,7 @@ class _PlayerPageState extends State<PlayerPage> {
       setState(() {
         _playing = false;
         _completed = true;
-        _pos = Duration.zero;
+        _posNotifier.value = Duration.zero;
       });
     });
     _loadAndPlay();
@@ -85,6 +89,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _posNotifier.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -139,7 +144,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
     Future<void> _seekRelative(int seconds) async {
-      final newPos = _pos + Duration(seconds: seconds);
+      final newPos = _posNotifier.value + Duration(seconds: seconds);
       await _player.seek(newPos < Duration.zero ? Duration.zero : newPos);
     }
 
@@ -157,7 +162,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted) return;
 
       switch (outcome) {
-        case TrackResolved(:final file, :final parsed, :final gameName):
+        case TrackResolved(:final file, :final parsed, :final gameName, :final packCoverFile):
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
@@ -166,6 +171,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 prefs: widget.prefs,
                 trackId: parsed.trackId.toString(),
                 gameName: gameName,
+                packCoverFile: packCoverFile,
                 processScannedUrlUseCase:
                     widget.processScannedUrlUseCase,
               ),
@@ -243,7 +249,12 @@ class _PlayerPageState extends State<PlayerPage> {
 
     final size = _file!.lengthSync();
     final sizeStr = formatBytes(size, 2);
-    final hasCover = _tags?.pictures.isNotEmpty == true;
+    final hasID3Cover = _tags?.pictures.isNotEmpty == true;
+    final hasPackCover = widget.packCoverFile?.existsSync() == true;
+    final hasCover = hasID3Cover || hasPackCover;
+    final coverBytes = hasID3Cover
+        ? Uint8List.fromList(_tags!.pictures.first.bytes)
+        : (hasPackCover ? widget.packCoverFile!.readAsBytesSync() : null);
 
     showDialog(
       context: context,
@@ -252,7 +263,7 @@ class _PlayerPageState extends State<PlayerPage> {
         content: SingleChildScrollView(
           child: ListBody(
             children: [
-              if (hasCover)
+              if (hasCover && coverBytes != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: GestureDetector(
@@ -261,7 +272,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         context,
                         MaterialPageRoute(
                           builder: (_) => FullscreenCover(
-                            imageBytes: _tags!.pictures.first.bytes,
+                            imageBytes: coverBytes,
                           ),
                         ),
                       );
@@ -269,7 +280,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.memory(
-                        _tags!.pictures.first.bytes,
+                        coverBytes,
                         height: 150,
                         fit: BoxFit.cover,
                       ),
@@ -404,10 +415,65 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
+  Widget _buildPlayerGraphic(ColorScheme cs) {
+    List<int>? illustrationBytes;
+    if (_tags != null && _tags!.pictures.isNotEmpty) {
+      for (final pic in _tags!.pictures) {
+        if (pic.pictureType == PictureType.illustration) {
+          illustrationBytes = pic.bytes;
+          break;
+        }
+      }
+    }
+
+    if (illustrationBytes != null && illustrationBytes.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Image.memory(
+          Uint8List.fromList(illustrationBytes),
+          width: 200,
+          height: 200,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return _buildPackCoverOrFallback(cs);
+          },
+        ),
+      );
+    }
+
+    return _buildPackCoverOrFallback(cs);
+  }
+
+  Widget _buildPackCoverOrFallback(ColorScheme cs) {
+    final packCover = widget.packCoverFile;
+    if (packCover != null && packCover.existsSync()) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Image.file(
+          packCover,
+          width: 200,
+          height: 200,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return _buildMusicNoteIcon(cs);
+          },
+        ),
+      );
+    }
+
+    return _buildMusicNoteIcon(cs);
+  }
+
+  Widget _buildMusicNoteIcon(ColorScheme cs) {
+    return Icon(
+      _playing ? Icons.music_note_rounded : Icons.music_note,
+      size: 80,
+      color: cs.onPrimaryContainer,
+    );
+  }
+
   Widget _buildPlayer(ColorScheme cs) {
     final maxMs = _dur.inMilliseconds.toDouble();
-    final curMs =
-    _pos.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
     final trackDisplay = _trackDisplay;
 
     return Column(
@@ -429,11 +495,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ],
             ),
-            child: Icon(
-              _playing ? Icons.music_note_rounded : Icons.music_note,
-              size: 80,
-              color: cs.onPrimaryContainer,
-            ),
+            child: _buildPlayerGraphic(cs),
           ),
         ),
         const SizedBox(height: 8),
@@ -468,35 +530,45 @@ class _PlayerPageState extends State<PlayerPage> {
 
         const SizedBox(height: 16),
 
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: cs.primary,
-            inactiveTrackColor: cs.primary.withValues(alpha: 0.24),
-            thumbColor: cs.primary,
-            overlayColor: cs.primary.withValues(alpha: 0.12),
-            trackHeight: 4.0,
-          ),
-          child: Slider(
-            value: curMs,
-            max: maxMs > 0 ? maxMs : 1.0,
-            onChanged: (v) {
-              if (maxMs > 0) {
-                _player.seek(Duration(milliseconds: v.toInt()));
-              }
-            },
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(formatDuration(_pos),
-                  style: Theme.of(context).textTheme.bodySmall),
-              Text(formatDuration(_dur),
-                  style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
+        ValueListenableBuilder<Duration>(
+          valueListenable: _posNotifier,
+          builder: (context, pos, child) {
+            final curMs = pos.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
+            return Column(
+              children: [
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: cs.primary,
+                    inactiveTrackColor: cs.primary.withValues(alpha: 0.24),
+                    thumbColor: cs.primary,
+                    overlayColor: cs.primary.withValues(alpha: 0.12),
+                    trackHeight: 4.0,
+                  ),
+                  child: Slider(
+                    value: curMs,
+                    max: maxMs > 0 ? maxMs : 1.0,
+                    onChanged: (v) {
+                      if (maxMs > 0) {
+                        _player.seek(Duration(milliseconds: v.toInt()));
+                      }
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(formatDuration(pos),
+                          style: Theme.of(context).textTheme.bodySmall),
+                      Text(formatDuration(_dur),
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
 
         const SizedBox(height: 24),

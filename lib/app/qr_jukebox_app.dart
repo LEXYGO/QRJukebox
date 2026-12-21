@@ -329,12 +329,14 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
           required file,
           required trackId,
           gameName,
+          packCoverFile,
         }) => PlayerPage(
           file: file,
           prefs: widget.prefs,
           processScannedUrlUseCase: _processScannedUrlUseCase,
           trackId: trackId,
           gameName: gameName,
+          packCoverFile: packCoverFile,
         );
 
         AudioSourcesPage createAudioSourcesPage() => AudioSourcesPage(

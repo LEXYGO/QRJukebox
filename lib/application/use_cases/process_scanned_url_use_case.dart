@@ -12,11 +12,13 @@ class TrackResolved extends ScanOutcome {
   final File file;
   final ParsedTrackUrl parsed;
   final String gameName;
+  final File? packCoverFile;
 
   TrackResolved({
     required this.file,
     required this.parsed,
     required this.gameName,
+    this.packCoverFile,
   });
 }
 
@@ -68,6 +70,7 @@ class ProcessScannedUrlUseCase {
           file: resolved.file,
           parsed: data,
           gameName: resolved.gameName,
+          packCoverFile: resolved.packCoverFile,
         );
 
       case ParsedPack(:final data):

@@ -85,6 +85,7 @@ class DefaultInstalledPackRepository implements InstalledPackRepository {
         name: json['name'] as String,
         directory: directory.path,
         sourceUrl: Uri.parse(json['sourceUrl'] as String),
+        packCoverPath: json['packcover'] as String?,
         tracks: (json['tracks'] as Map<String, dynamic>?)?.map(
               (k, v) => MapEntry(k, v as String),
             ) ??
