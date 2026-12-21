@@ -251,6 +251,8 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
           'Invalit QR-Audiopack-Format',
         TrackNotFound() =>
           'No matching track found.',
+        StoragePermissionDenied() =>
+          'Storage permission required.',
       };
 
       _scaffoldMessengerKey.currentState?.showSnackBar(

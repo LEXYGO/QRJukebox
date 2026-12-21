@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_jukebox/application/use_cases/activate_media_source_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/add_custom_directory_use_case.dart';
@@ -7,6 +8,7 @@ import 'package:qr_jukebox/application/use_cases/remove_custom_directory_use_cas
 import 'package:qr_jukebox/application/use_cases/remove_installed_pack_use_case.dart';
 import 'package:qr_jukebox/domain/entities/installed_pack.dart';
 import 'package:qr_jukebox/domain/entities/media_source.dart';
+import 'package:qr_jukebox/utils/permissions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef AudioSourcesPageFactory = Widget Function();
@@ -101,6 +103,21 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
 
       if (dontShowAgain) {
         await widget.prefs.setBool(_showFolderStructureKey, false);
+      }
+    }
+
+    if (!mounted) return;
+
+    if (Platform.isAndroid) {
+      final granted = await ensureStoragePermission();
+      if (!granted) {
+        if (mounted) {
+          _showError(
+            'Storage permission required to access custom directories',
+            Exception('Permission denied'),
+          );
+        }
+        return;
       }
     }
 

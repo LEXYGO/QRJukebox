@@ -192,6 +192,30 @@ class _PlayerPageState extends State<PlayerPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Track not found')),
           );
+
+        case StoragePermissionDenied():
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Storage Permission Required'),
+              content: const Text(
+                'To access and play tracks from custom directories, storage permission is required. Please grant storage access in app settings.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await openAppSettings();
+                  },
+                  child: const Text('Open Settings'),
+                ),
+              ],
+            ),
+          );
       }
     }
 

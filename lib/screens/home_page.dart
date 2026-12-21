@@ -5,6 +5,7 @@ import 'package:qr_jukebox/domain/entities/media_source.dart';
 import 'package:qr_jukebox/screens/audio_sources_page.dart';
 import 'package:qr_jukebox/screens/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:path/path.dart' as path;
 
 import 'package:qr_jukebox/app/qr_jukebox_app.dart';
@@ -193,6 +194,30 @@ class _HomePageState extends State<HomePage> {
 
       case TrackNotFound():
         _snack('No matching Track found.');
+
+      case StoragePermissionDenied():
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Storage Permission Required'),
+            content: const Text(
+              'To access and play tracks from custom directories, storage permission is required. Please grant storage access in app settings.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.pop(context);
+                  await openAppSettings();
+                },
+                child: const Text('Open Settings'),
+              ),
+            ],
+          ),
+        );
     }
   }
 

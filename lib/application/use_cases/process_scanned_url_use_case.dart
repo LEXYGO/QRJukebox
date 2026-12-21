@@ -32,6 +32,8 @@ class InvalidUrl extends ScanOutcome {}
 
 class TrackNotFound extends ScanOutcome {}
 
+class StoragePermissionDenied extends ScanOutcome {}
+
 class ProcessScannedUrlUseCase {
   final ResolveTrackUseCase resolveTrackUseCase;
   final ActivatePackUseCase activatePackUseCase;
@@ -60,18 +62,22 @@ class ProcessScannedUrlUseCase {
 
     switch (parsed) {
       case ParsedTrack(:final data):
-        final resolved = await resolveTrackUseCase.execute(data);
+        try {
+          final resolved = await resolveTrackUseCase.execute(data);
 
-        if (resolved == null) {
-          return TrackNotFound();
+          if (resolved == null) {
+            return TrackNotFound();
+          }
+
+          return TrackResolved(
+            file: resolved.file,
+            parsed: data,
+            gameName: resolved.gameName,
+            packCoverFile: resolved.packCoverFile,
+          );
+        } on StoragePermissionException {
+          return StoragePermissionDenied();
         }
-
-        return TrackResolved(
-          file: resolved.file,
-          parsed: data,
-          gameName: resolved.gameName,
-          packCoverFile: resolved.packCoverFile,
-        );
 
       case ParsedPack(:final data):
         final isAlreadyInstalled = await isPackInstalled(data.id);
