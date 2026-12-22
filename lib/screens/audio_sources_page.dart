@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_jukebox/app/fullscreen_cover.dart';
 import 'package:qr_jukebox/application/use_cases/activate_media_source_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/add_custom_directory_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/deactivate_media_source_use_case.dart';
@@ -179,7 +180,7 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
 
   void _showPackDetails(InstalledPack pack) {
     final packCover = pack.packCoverFile;
-    final hasCover = packCover != null && packCover.existsSync();
+    final hasCover = packCover != null;
 
     showDialog(
       context: context,
@@ -191,12 +192,24 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
               if (hasCover)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.file(
-                      packCover,
-                      height: 180,
-                      fit: BoxFit.cover,
+                  child: GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FullscreenCover(
+                            imageBytes: packCover.readAsBytesSync(),
+                          ),
+                        ),
+                      );
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        packCover,
+                        height: 150,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                 ),
@@ -429,8 +442,7 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
                   final source = InstalledPackMediaSource(packId: pack.id);
                   final isActive = _isActive(source, sources.activeSources);
                   final colorScheme = Theme.of(context).colorScheme;
-                  final hasCover = pack.packCoverFile != null &&
-                      pack.packCoverFile!.existsSync();
+                  final hasCover = pack.packCoverFile != null;
 
                   return Card(
                     child: ListTile(

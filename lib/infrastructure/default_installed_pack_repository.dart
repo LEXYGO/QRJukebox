@@ -80,12 +80,21 @@ class DefaultInstalledPackRepository implements InstalledPackRepository {
       final json =
           jsonDecode(await metadataFile.readAsString()) as Map<String, dynamic>;
 
+      final coverPath = json['packcover'] as String?;
+      String? validCoverPath;
+      if (coverPath != null) {
+        final coverFile = File(p.join(directory.path, coverPath));
+        if (await coverFile.exists()) {
+          validCoverPath = coverPath;
+        }
+      }
+
       return InstalledPack(
         id: json['id'] as String,
         name: json['name'] as String,
         directory: directory.path,
         sourceUrl: Uri.parse(json['sourceUrl'] as String),
-        packCoverPath: json['packcover'] as String?,
+        packCoverPath: validCoverPath,
         tracks: (json['tracks'] as Map<String, dynamic>?)?.map(
               (k, v) => MapEntry(k, v as String),
             ) ??
