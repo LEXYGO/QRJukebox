@@ -20,7 +20,10 @@ class ResolvedTrack {
   });
 }
 
-class StoragePermissionException implements Exception {}
+class StoragePermissionException implements Exception {
+  final bool permanentlyDenied;
+  const StoragePermissionException({required this.permanentlyDenied});
+}
 
 class ResolveTrackUseCase {
   final MediaSourceRepository mediaSourceRepository;
@@ -71,9 +74,11 @@ class ResolveTrackUseCase {
 
     if (customSources.isNotEmpty) {
       if (Platform.isAndroid) {
-        final granted = await ensureStoragePermission();
-        if (!granted) {
-          throw StoragePermissionException();
+        final permResult = await checkAndRequestStoragePermission();
+        if (!permResult.granted) {
+          throw StoragePermissionException(
+            permanentlyDenied: permResult.permanentlyDenied,
+          );
         }
       }
 

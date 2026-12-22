@@ -32,7 +32,10 @@ class InvalidUrl extends ScanOutcome {}
 
 class TrackNotFound extends ScanOutcome {}
 
-class StoragePermissionDenied extends ScanOutcome {}
+class StoragePermissionDenied extends ScanOutcome {
+  final bool permanentlyDenied;
+  StoragePermissionDenied({this.permanentlyDenied = false});
+}
 
 class ProcessScannedUrlUseCase {
   final ResolveTrackUseCase resolveTrackUseCase;
@@ -75,8 +78,8 @@ class ProcessScannedUrlUseCase {
             gameName: resolved.gameName,
             packCoverFile: resolved.packCoverFile,
           );
-        } on StoragePermissionException {
-          return StoragePermissionDenied();
+        } on StoragePermissionException catch (e) {
+          return StoragePermissionDenied(permanentlyDenied: e.permanentlyDenied);
         }
 
       case ParsedPack(:final data):

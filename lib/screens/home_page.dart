@@ -195,13 +195,15 @@ class _HomePageState extends State<HomePage> {
       case TrackNotFound():
         _snack('No matching Track found.');
 
-      case StoragePermissionDenied():
+      case StoragePermissionDenied(:final permanentlyDenied):
         showDialog(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Storage Permission Required'),
-            content: const Text(
-              'To access and play tracks from custom directories, storage permission is required. Please grant storage access in app settings.',
+            content: Text(
+              permanentlyDenied
+                  ? 'Storage permission has been permanently denied. Please enable storage access in your device settings to access tracks from custom directories.'
+                  : 'Storage permission is required to access tracks from custom directories. Please grant storage access.',
             ),
             actions: [
               TextButton(
