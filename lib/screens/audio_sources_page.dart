@@ -442,7 +442,8 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
                   final source = InstalledPackMediaSource(packId: pack.id);
                   final isActive = _isActive(source, sources.activeSources);
                   final colorScheme = Theme.of(context).colorScheme;
-                  final hasCover = pack.packCoverFile != null;
+                  final hasCover = pack.packCoverFile != null &&
+                      pack.packCoverFile!.existsSync();
 
                   return Card(
                     child: ListTile(

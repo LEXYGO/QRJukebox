@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:path/path.dart' as p;
 import 'package:marquee/marquee.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:path_provider/path_provider.dart';
 
 
 import 'package:qr_jukebox/app/fullscreen_cover.dart';
@@ -98,15 +99,17 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() { _loading = true; _error = null; });
 
     if (Platform.isAndroid) {
-      if (!await _ensurePermission()) {
-        if (mounted) {
-          setState(() {
-            _error =
-            'Storage access denied.\n\nPlease allow storage permission in Android settings.';
-            _loading = false;
-          });
+      if (await _requiresStoragePermission(widget.file)) {
+        if (!await _ensurePermission()) {
+          if (mounted) {
+            setState(() {
+              _error =
+              'Storage access denied.\n\nPlease allow storage permission in Android settings.';
+              _loading = false;
+            });
+          }
+          return;
         }
-        return;
       }
     }
     try {
@@ -220,6 +223,20 @@ class _PlayerPageState extends State<PlayerPage> {
           );
       }
     }
+
+  Future<bool> _requiresStoragePermission(File file) async {
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final docsDir = await getApplicationDocumentsDirectory();
+      final filePath = file.path;
+
+      final isInternal = filePath.startsWith(supportDir.path) ||
+          filePath.startsWith(docsDir.path);
+      return !isInternal;
+    } catch (_) {
+      return true;
+    }
+  }
 
   Future<bool> _ensurePermission() async {
     if (await Permission.audio.isGranted || await Permission.storage.isGranted) {
