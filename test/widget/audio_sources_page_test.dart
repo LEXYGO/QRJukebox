@@ -78,7 +78,6 @@ void main() {
 
     expect(find.text('Installed Packs'), findsOneWidget);
     expect(find.text('Mozart'), findsOneWidget);
-    expect(find.text('mozart'), findsOneWidget);
 
     expect(find.text('Custom Directories'), findsOneWidget);
     expect(find.text('music'), findsOneWidget);

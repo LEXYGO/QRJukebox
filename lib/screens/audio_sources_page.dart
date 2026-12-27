@@ -460,7 +460,6 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
                             )
                           : const Icon(Icons.library_music),
                       title: Text(pack.name),
-                      subtitle: Text(pack.id),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

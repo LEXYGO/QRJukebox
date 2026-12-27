@@ -362,12 +362,14 @@ class _HomePageState extends State<HomePage> {
                       Flexible(
                         child: Text(
                           _hasActiveSources
-                              ? _activeSourceNames.join(', ')
+                              ? (_activeSourceNames.length >= 2
+                                  ? '${_activeSourceNames.length} active sources'
+                                  : _activeSourceNames.first)
                               : 'No media source configured',
                           key: const Key('mediaFolderText'),
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: _hasActiveSources ? Colors.green : Colors.orange,
-                          ),
+                                color: _hasActiveSources ? Colors.green : Colors.orange,
+                              ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
