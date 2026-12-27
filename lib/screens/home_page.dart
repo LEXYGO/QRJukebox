@@ -114,28 +114,33 @@ class _HomePageState extends State<HomePage> {
   Future<void> _processUrl(String url) async {
     final parsed = parseUrl(url);
     if (parsed is ParsedPack) {
-      final shouldInstall = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Install Audio Pack?'),
-          content: Text(
-            'Do you really want to install the following audio pack?\n\n${parsed.data.url}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Install'),
-            ),
-          ],
-        ),
-      );
+      final isAlreadyInstalled =
+          await widget.processScannedUrlUseCase.isPackInstalled(parsed.data.id);
 
-      if (shouldInstall != true) {
-        return;
+      if (!isAlreadyInstalled) {
+        final shouldInstall = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Install Audio Pack?'),
+            content: Text(
+              'Do you really want to install the following audio pack?\n\n${parsed.data.url}',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Install'),
+              ),
+            ],
+          ),
+        );
+
+        if (shouldInstall != true) {
+          return;
+        }
       }
     }
 

@@ -56,7 +56,9 @@ class AudioSourcesPage extends StatefulWidget {
 }
 
 class _AudioSourcesPageState extends State<AudioSourcesPage> {
-  late Future<AudioSources> _audioSources;
+  AudioSources? _sources;
+  bool _isLoading = true;
+  bool _hasError = false;
   static const _showFolderStructureKey = 'showFolderStructure';
   bool _isInstallingPack = false;
   String? _installationProgressMessage;
@@ -64,16 +66,42 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
   @override
   void initState() {
     super.initState();
-    _reload();
+    _loadInitial();
   }
 
-  void _reload() {
-    _audioSources = widget.loadAudioSources.execute();
+  Future<void> _loadInitial() async {
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
+    try {
+      final sources = await widget.loadAudioSources.execute();
+      if (mounted) {
+        setState(() {
+          _sources = sources;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasError = true;
+        });
+      }
+    }
   }
 
   Future<void> _refresh() async {
-    setState(_reload);
-    await _audioSources;
+    try {
+      final sources = await widget.loadAudioSources.execute();
+      if (mounted) {
+        setState(() {
+          _sources = sources;
+          _hasError = false;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _activate(MediaSource source) async {
@@ -398,190 +426,183 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
         foregroundColor: cs.onPrimaryContainer,
         title: const Text('Audio Sources'),
       ),
-      body: FutureBuilder<AudioSources>(
-        future: _audioSources,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Could not load audio sources.'),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => setState(_reload),
-                      child: const Text('Retry'),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _hasError
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Could not load audio sources.'),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _loadInitial,
+                          child: const Text('Retry'),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: _buildListContent(_sources!),
                 ),
-              ),
-            );
-          }
-
-          final sources = snapshot.requireData;
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _SectionHeader(
-                title: 'Installed Packs',
-                subtitle: 'Downloaded audio packs',
-              ),
-              if (sources.installedPacks.isEmpty)
-                const _EmptySectionMessage(
-                  message: 'No audio packs installed yet.',
-                )
-              else
-                ...sources.installedPacks.map((pack) {
-                  final source = InstalledPackMediaSource(packId: pack.id);
-                  final isActive = _isActive(source, sources.activeSources);
-                  final colorScheme = Theme.of(context).colorScheme;
-                  final hasCover = pack.packCoverFile != null &&
-                      pack.packCoverFile!.existsSync();
-
-                  return Card(
-                    child: ListTile(
-                      onTap: () => _showPackDetails(pack),
-                      leading: hasCover
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.file(
-                                pack.packCoverFile!,
-                                width: 40,
-                                height: 40,
-                                fit: BoxFit.cover,
-                              ),
-                            )
-                          : const Icon(Icons.library_music),
-                      title: Text(pack.name),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: isActive
-                                ? 'Deactivate pack'
-                                : 'Activate pack',
-                            icon: Icon(
-                              isActive
-                                  ? Icons.check_circle
-                                  : Icons.add_circle_outline,
-                              color: isActive
-                                  ? Colors.green
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                            onPressed: () {
-                              if (isActive) {
-                                _deactivate(source);
-                              } else {
-                                _activate(source);
-                              }
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Remove pack',
-                            icon: const Icon(Icons.delete_outline),
-                            style: IconButton.styleFrom(
-                              foregroundColor: colorScheme.error,
-                            ),
-                            onPressed: () => _removePack(pack.id, pack.name),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-
-              const SizedBox(height: 20),
-
-              _SectionHeader(
-                title: 'Custom Directories',
-                subtitle: 'Your own audio folders',
-              ),
-              if (sources.customDirectories.isEmpty)
-                const _EmptySectionMessage(
-                  message: 'No custom directories added yet.',
-                )
-              else
-                ...sources.customDirectories.map((directorySource) {
-                  final directory = directorySource.directory;
-                  final isActive =
-                      _isActive(directorySource, sources.activeSources);
-                  final colorScheme = Theme.of(context).colorScheme;
-
-                  return Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text(_directoryName(directory)),
-                      subtitle: Text(
-                        directory,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: isActive
-                                ? 'Deactivate directory'
-                                : 'Activate directory',
-                            icon: Icon(
-                              isActive
-                                  ? Icons.check_circle
-                                  : Icons.add_circle_outline,
-                              color: isActive
-                                  ? Colors.green
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                            onPressed: () {
-                              if (isActive) {
-                                _deactivate(directorySource);
-                              } else {
-                                _activate(directorySource);
-                              }
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Remove directory',
-                            icon: const Icon(Icons.close),
-                            style: IconButton.styleFrom(
-                              foregroundColor: colorScheme.error,
-                            ),
-                            onPressed: () => _removeDirectory(directory),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-
-              const SizedBox(height: 24),
-
-              const _SectionHeader(title: 'Add Audio Source'),
-              const SizedBox(height: 8),
-
-              FilledButton.icon(
-                onPressed: _scanAudiopack,
-                icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('Scan Audiopack Code'),
-              ),
-              const SizedBox(height: 8),
-
-              OutlinedButton.icon(
-                onPressed: _addDirectory,
-                icon: const Icon(Icons.create_new_folder_outlined),
-                label: const Text('Add Directory'),
-              ),
-            ],
-          );
-        },
-      ),
     );
+  }
+
+  List<Widget> _buildListContent(AudioSources sources) {
+    return [
+      _SectionHeader(
+        title: 'Installed Packs',
+        subtitle: 'Downloaded audio packs',
+      ),
+      if (sources.installedPacks.isEmpty)
+        const _EmptySectionMessage(
+          message: 'No audio packs installed yet.',
+        )
+      else
+        ...sources.installedPacks.map((pack) {
+          final source = InstalledPackMediaSource(packId: pack.id);
+          final isActive = _isActive(source, sources.activeSources);
+          final colorScheme = Theme.of(context).colorScheme;
+          final hasCover = pack.packCoverFile != null &&
+              pack.packCoverFile!.existsSync();
+
+          return Card(
+            child: ListTile(
+              onTap: () => _showPackDetails(pack),
+              leading: hasCover
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        pack.packCoverFile!,
+                        width: 40,
+                        height: 40,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : const Icon(Icons.library_music),
+              title: Text(pack.name),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: isActive
+                        ? 'Deactivate pack'
+                        : 'Activate pack',
+                    icon: Icon(
+                      isActive
+                          ? Icons.check_circle
+                          : Icons.add_circle_outline,
+                      color: isActive
+                          ? Colors.green
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () {
+                      if (isActive) {
+                        _deactivate(source);
+                      } else {
+                        _activate(source);
+                      }
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Remove pack',
+                    icon: const Icon(Icons.delete_outline),
+                    style: IconButton.styleFrom(
+                      foregroundColor: colorScheme.error,
+                    ),
+                    onPressed: () => _removePack(pack.id, pack.name),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+
+      const SizedBox(height: 20),
+
+      _SectionHeader(
+        title: 'Custom Directories',
+        subtitle: 'Your own audio folders',
+      ),
+      if (sources.customDirectories.isEmpty)
+        const _EmptySectionMessage(
+          message: 'No custom directories added yet.',
+        )
+      else
+        ...sources.customDirectories.map((directorySource) {
+          final directory = directorySource.directory;
+          final isActive =
+              _isActive(directorySource, sources.activeSources);
+          final colorScheme = Theme.of(context).colorScheme;
+
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: Text(_directoryName(directory)),
+              subtitle: Text(
+                directory,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: isActive
+                        ? 'Deactivate directory'
+                        : 'Activate directory',
+                    icon: Icon(
+                      isActive
+                          ? Icons.check_circle
+                          : Icons.add_circle_outline,
+                      color: isActive
+                          ? Colors.green
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () {
+                      if (isActive) {
+                        _deactivate(directorySource);
+                      } else {
+                        _activate(directorySource);
+                      }
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Remove directory',
+                    icon: const Icon(Icons.close),
+                    style: IconButton.styleFrom(
+                      foregroundColor: colorScheme.error,
+                    ),
+                    onPressed: () => _removeDirectory(directory),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+
+      const SizedBox(height: 24),
+
+      const _SectionHeader(title: 'Add Audio Source'),
+      const SizedBox(height: 8),
+
+      FilledButton.icon(
+        onPressed: _scanAudiopack,
+        icon: const Icon(Icons.qr_code_scanner),
+        label: const Text('Scan Audiopack Code'),
+      ),
+      const SizedBox(height: 8),
+
+      OutlinedButton.icon(
+        onPressed: _addDirectory,
+        icon: const Icon(Icons.create_new_folder_outlined),
+        label: const Text('Add Directory'),
+      ),
+    ];
   }
 
   String _directoryName(String directory) {
