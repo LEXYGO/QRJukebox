@@ -629,7 +629,7 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'The audiopack feature is new! You can easily try it out with the official demopack.',
+                'The audiopack feature is new in v1.2.0! You can easily try it out with the official demopack.',
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
