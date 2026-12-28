@@ -6,12 +6,15 @@
 <li>All path segments except the last one are treated as subdirectories.</li>
 <li>The last path segment represents the track ID (filename prefix).</li>
 </ul>
+<p><b>Audio Packs (.qrj):</b> In addition to custom folder structures, QR Jukebox supports downloadable, encrypted audio packs (.qrj) with automatic checksum verification and track mapping manifests. For further information on audio packs, please have a look at the GitHub repository, especially the audiopack-tools README.</p>
 <p><b>Key Features:</b></p>
 <ul>
-<li><b>Offline First:</b> No internet connection required once your music is stored on your device.</li>
+<li><b>Audio Packs (.qrj):</b> Install and manage encrypted offline audio packs via QR codes or deep links.</li>
+<li><b>Multiple Active Sources:</b> Enable multiple installed packs and custom folders simultaneously.</li>
+<li><b>Offline First:</b> No internet connection required once your music or packs are stored on your device.</li>
 <li><b>Privacy Focused:</b> No tracking, no ads, and no cloud sync.</li>
-<li><b>Metadata &amp; Artwork:</b> Displays title, artist, album, and fullscreen cover art from ID3 tags.</li>
-<li><b>Customizable Playback:</b> Set a global start offset (e.g. 30 seconds) to automatically skip intros.</li>
+<li><b>Metadata & Artwork:</b> Displays title, artist, album, and fullscreen cover art from ID3 tags or pack manifests.</li>
+<li><b>Customizable Playboard:</b> Set a global start offset (e.g. 30 seconds) to automatically skip intros.</li>
 <li><b>Game Timer:</b> Optional stopwatch to track thinking time per card or scan.</li>
 <li><b>Easy Navigation:</b> Quick 10-second skip buttons and smooth scrolling for long titles.</li>
 </ul>

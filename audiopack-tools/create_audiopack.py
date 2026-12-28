@@ -229,7 +229,7 @@ def create_track_pdf(
     pdf.setFont("Helvetica-Bold", 20)
     pdf.drawCentredString(page_width / 2, page_height - 35 * mm, f"{pack_name} – QRJukebox")
     pdf.setFont("Helvetica", 11)
-    pdf.drawCentredString(page_width / 2, page_height - 48 * mm, "Audiopack installieren")
+    pdf.drawCentredString(page_width / 2, page_height - 48 * mm, "install audiopack")
     draw_qr(
         pdf,
         install_content,
@@ -240,7 +240,7 @@ def create_track_pdf(
         border=4,
     )
     pdf.setFont("Helvetica", 9)
-    pdf.drawCentredString(page_width / 2, 35 * mm, "Mit QRJukebox scannen, um das Audiopack herunterzuladen und zu installieren.")
+    pdf.drawCentredString(page_width / 2, 35 * mm, "Scan with QRJukebox to download and install the audiopack.")
     pdf.showPage()
 
     for index, (audio_file, code) in enumerate(tracks):
