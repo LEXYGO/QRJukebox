@@ -11,6 +11,7 @@ import 'package:qr_jukebox/domain/entities/installed_pack.dart';
 import 'package:qr_jukebox/domain/entities/media_source.dart';
 import 'package:qr_jukebox/utils/permissions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 typedef AudioSourcesPageFactory = Widget Function();
 
@@ -601,6 +602,47 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
         onPressed: _addDirectory,
         icon: const Icon(Icons.create_new_folder_outlined),
         label: const Text('Add Directory'),
+      ),
+      const SizedBox(height: 24),
+      Card(
+        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.5),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'New Feature: Audiopacks',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'The audiopack feature is new! You can easily try it out with the official demopack.',
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse('https://github.com/LEXYGO/QRJukebox-demopack'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('View Demopack on GitHub'),
+              ),
+            ],
+          ),
+        ),
       ),
     ];
   }

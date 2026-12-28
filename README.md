@@ -46,6 +46,7 @@ In addition to manual folder setups, QR Jukebox supports **Audio Packs (`.qrj`)*
 - **Management**: You can enable, disable, or remove multiple installed packs and custom folders simultaneously in the **Audio Sources** menu.
 - **Creation**: If you want to create your own audiopacks, check out the [audiopack-tools](audiopack-tools/) directory in the project repository.
 
+The audiopack feature is **new**! You can easily try it out with the [demo pack](https://github.com/LEXYGO/QRJukebox-demopack).
 ## ✨ Features
 
 - **Audio Packs (.qrj)**: Download, install, and manage encrypted offline audio packs via QR codes or deep links with automatic checksum verification.
