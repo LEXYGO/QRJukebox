@@ -1,0 +1,6 @@
+- Added support for downloadable audio packs (.qrj) with automatic checksum verification and encrypted extraction
+- Support for multiple active media sources (installed packs and custom folders simultaneously)
+- Deep link support for audio packs
+- Performance optimizations
+
+Huge thanks to @winston-smith for his contributions to this version.

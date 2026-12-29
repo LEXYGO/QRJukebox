@@ -26,7 +26,8 @@ class FullscreenCover extends StatelessWidget {
             tag: 'cover',
             child: Image.memory(
               Uint8List.fromList(imageBytes),
-              fit: BoxFit.contain,
+              fit: BoxFit.cover,
+              width: double.infinity,
             ),
           ),
         ),

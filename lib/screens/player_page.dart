@@ -1,30 +1,43 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:qr_jukebox/application/use_cases/process_scanned_url_use_case.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path/path.dart' as p;
 import 'package:marquee/marquee.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:path_provider/path_provider.dart';
 
 
-import 'package:qr_jukebox/services/track_finder.dart';
 import 'package:qr_jukebox/app/fullscreen_cover.dart';
 import 'package:qr_jukebox/utils/formatting.dart';
-import 'package:qr_jukebox/utils/url_parser.dart';
 import 'package:qr_jukebox/screens/scanner_page.dart';
 
+typedef PlayerPageFactory = Widget Function({
+  required File file,
+  required String trackId,
+  String? gameName,
+  File? packCoverFile,
+});
 
 class PlayerPage extends StatefulWidget {
-  final ({String host, List<String> folders, String trackId}) parsed;
-  final String mediaRoot;
+  final File file;
   final SharedPreferences prefs;
+  final ProcessScannedUrlUseCase processScannedUrlUseCase;
+  final String? trackId;
+  final String? gameName;
+  final File? packCoverFile;
 
   const PlayerPage({
     super.key,
-    required this.parsed,
-    required this.mediaRoot,
+    required this.file,
     required this.prefs,
+    required this.processScannedUrlUseCase,
+    this.trackId,
+    this.gameName,
+    this.packCoverFile,
   });
 
   @override
@@ -39,9 +52,8 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _loading = true;
   bool _completed = false;
   String? _error;
-  String? _gameName;
   bool _playing = false;
-  Duration _pos = Duration.zero;
+  final ValueNotifier<Duration> _posNotifier = ValueNotifier<Duration>(Duration.zero);
   Duration _dur = Duration.zero;
   final Stopwatch _stopwatch = Stopwatch();
 
@@ -59,7 +71,7 @@ class _PlayerPageState extends State<PlayerPage> {
     });
 
     _player.onPositionChanged.listen((playerDuration) {
-      if (mounted) setState(() => _pos = playerDuration);
+      _posNotifier.value = playerDuration;
     });
     _player.onDurationChanged.listen((playerDuration) {
       if (mounted) setState(() => _dur = playerDuration);
@@ -70,7 +82,7 @@ class _PlayerPageState extends State<PlayerPage> {
       setState(() {
         _playing = false;
         _completed = true;
-        _pos = Duration.zero;
+        _posNotifier.value = Duration.zero;
       });
     });
     _loadAndPlay();
@@ -78,6 +90,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _posNotifier.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -86,90 +99,152 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() { _loading = true; _error = null; });
 
     if (Platform.isAndroid) {
-      if (!await _ensurePermission()) {
-        if (mounted) {
-          setState(() {
-            _error =
-            'Storage access denied.\n\nPlease allow storage permission in Android settings.';
-            _loading = false;
-          });
+      if (await _requiresStoragePermission(widget.file)) {
+        if (!await _ensurePermission()) {
+          if (mounted) {
+            setState(() {
+              _error =
+              'Storage access denied.\n\nPlease allow storage permission in Android settings.';
+              _loading = false;
+            });
+          }
+          return;
         }
-        return;
       }
     }
-    final file = await findTrackFile(
-      mediaRoot: widget.mediaRoot,
-      host: widget.parsed.host,
-      folders: widget.parsed.folders,
-      trackId: widget.parsed.trackId,
-    );
-
-    if (!mounted) return;
-
-    if (file == null) {
-      final fullPath = [widget.parsed.host, ...widget.parsed.folders].join('/');
-      setState(() {
-        _error = 'Track not found.\n\n'
-            'Searched in:\n'
-            '${widget.mediaRoot}/$fullPath/\n\n'
-            'Filename must start with\n"${widget.parsed.trackId}".';
-        _loading = false;
-      });
-      return;
-    }
-
-    final folderName = p.basename(file.parent.path);
-    final underscoreIdx = folderName.indexOf('_');
-
-    AudioMetadata? tags;
     try {
-      tags = readMetadata(file, getImage: true);
-    } catch (_) {}
+      final file = widget.file;
 
-    setState(() {
-      _file = file;
-      _loading = false;
-      _tags = tags;
-      _gameName = underscoreIdx != -1
-          ? folderName.substring(underscoreIdx + 1)
-          : folderName;
-    });
+      if (!mounted) return;
 
-    final startOffset = widget.prefs.getInt('playbackStartOffset') ?? 0;
-    await _player.play(
-      DeviceFileSource(file.path),
-      position: Duration(seconds: startOffset),
-    );
-  }
-
-  Future<void> _seekRelative(int seconds) async {
-    final newPos = _pos + Duration(seconds: seconds);
-    await _player.seek(newPos < Duration.zero ? Duration.zero : newPos);
-  }
-
-  Future<void> _scanAndPlay() async {
-    final result = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const ScannerPage()),
-    );
-    if (result != null && mounted) {
-      final parsed = parseUrl(result);
-      if (parsed == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invalid URL format')),
-        );
-        return;
+      if (!await file.exists()) {
+        throw Exception('Audio file not found: ${file.path}');
       }
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PlayerPage(
-            parsed: parsed,
-            mediaRoot: widget.mediaRoot,
-            prefs: widget.prefs,
-          ),
-        ),
+
+      AudioMetadata? tags;
+      try {
+        tags = readMetadata(file, getImage: true);
+      } catch (_) {}
+
+      setState(() {
+        _file = file;
+        _loading = false;
+        _tags = tags;
+      });
+
+      final startOffset = widget.prefs.getInt('playbackStartOffset') ?? 0;
+      await _player.play(
+        DeviceFileSource(file.path),
+        position: Duration(seconds: startOffset),
       );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString();
+      });
+    }
+  }
+
+    Future<void> _seekRelative(int seconds) async {
+      final newPos = _posNotifier.value + Duration(seconds: seconds);
+      await _player.seek(newPos < Duration.zero ? Duration.zero : newPos);
+    }
+
+    Future<void> _scanAndPlay() async {
+      final result = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => const ScannerPage()),
+      );
+
+      if (result == null || !mounted) return;
+
+      final outcome =
+          await widget.processScannedUrlUseCase.execute(result);
+
+      if (!mounted) return;
+
+      switch (outcome) {
+        case TrackResolved(:final file, :final parsed, :final gameName, :final packCoverFile):
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PlayerPage(
+                file: file,
+                prefs: widget.prefs,
+                trackId: parsed.trackId.toString(),
+                gameName: gameName,
+                packCoverFile: packCoverFile,
+                processScannedUrlUseCase:
+                    widget.processScannedUrlUseCase,
+              ),
+            ),
+          );
+
+        case PackActivated(:final pack):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Audiopack "${pack.name}" enabled.')),
+          );
+
+        case InvalidUrl():
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invalid URL format')),
+          );
+
+        case TrackNotFound():
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Track not found')),
+          );
+
+        case StoragePermissionDenied(:final permanentlyDenied):
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Storage Permission Required'),
+              content: Text(
+                permanentlyDenied
+                    ? 'Storage permission has been permanently denied. Please enable storage access in your device settings to access tracks from custom directories.'
+                    : 'Storage permission is required to access tracks from custom directories. Please grant storage access.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await openAppSettings();
+                  },
+                  child: const Text('Open Settings'),
+                ),
+              ],
+            ),
+          );
+
+        case LocalNetworkPermissionDenied(:final permanentlyDenied):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                content: const Text('Local network permission required.'),
+              action: permanentlyDenied
+                ? SnackBarAction(label: 'Settings', onPressed: openAppSettings)
+                : null,
+            ),
+          );
+      }
+    }
+
+  Future<bool> _requiresStoragePermission(File file) async {
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final docsDir = await getApplicationDocumentsDirectory();
+      final filePath = file.path;
+
+      final isInternal = filePath.startsWith(supportDir.path) ||
+          filePath.startsWith(docsDir.path);
+      return !isInternal;
+    } catch (_) {
+      return true;
     }
   }
 
@@ -197,14 +272,42 @@ class _PlayerPageState extends State<PlayerPage> {
     await _player.resume();
   }
 
+  String get _trackDisplay {
+    final id = widget.trackId;
+    if (id == null) return '';
+
+    return int.tryParse(id)?.toString() ?? id;
+  }
+
+  String get _displayGameName {
+    if (widget.gameName != null && widget.gameName!.isNotEmpty) {
+      return widget.gameName!;
+    }
+
+    final folderName = p.basename(widget.file.parent.path);
+    final underscoreIdx = folderName.indexOf('_');
+
+    return underscoreIdx != -1
+        ? folderName.substring(underscoreIdx + 1)
+        : folderName;
+  }
+
+  bool get _isFromPack {
+    final pathSegments = p.split(_file?.path ?? widget.file.path);
+    return pathSegments.contains('packs');
+  }
+
   void _showInfoDialog() {
     if (_file == null) return;
 
     final size = _file!.lengthSync();
     final sizeStr = formatBytes(size, 2);
-    final trackDisplay =
-        int.tryParse(widget.parsed.trackId.toString()) ?? widget.parsed.trackId;
-    final hasCover = _tags?.pictures.isNotEmpty == true;
+    final hasID3Cover = _tags?.pictures.isNotEmpty == true;
+    final hasPackCover = widget.packCoverFile?.existsSync() == true;
+    final hasCover = hasID3Cover || hasPackCover;
+    final coverBytes = hasID3Cover
+        ? Uint8List.fromList(_tags!.pictures.first.bytes)
+        : (hasPackCover ? widget.packCoverFile!.readAsBytesSync() : null);
 
     showDialog(
       context: context,
@@ -213,7 +316,7 @@ class _PlayerPageState extends State<PlayerPage> {
         content: SingleChildScrollView(
           child: ListBody(
             children: [
-              if (hasCover)
+              if (hasCover && coverBytes != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: GestureDetector(
@@ -222,7 +325,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         context,
                         MaterialPageRoute(
                           builder: (_) => FullscreenCover(
-                            imageBytes: _tags!.pictures.first.bytes,
+                            imageBytes: coverBytes,
                           ),
                         ),
                       );
@@ -230,15 +333,15 @@ class _PlayerPageState extends State<PlayerPage> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.memory(
-                        _tags!.pictures.first.bytes,
+                        coverBytes,
                         height: 150,
                         fit: BoxFit.cover,
                       ),
                     ),
                   ),
                 ),
-              _infoRow('Track #', trackDisplay.toString()),
-              _infoRow('Game Set', _gameName ?? (widget.parsed.folders.isNotEmpty ? widget.parsed.folders.last : 'Root')),
+              _infoRow('Track #', _trackDisplay),
+              _infoRow('Game Set', _displayGameName),
               if (_tags?.title != null && _tags!.title!.isNotEmpty)
                 _infoRow('Title', _tags!.title!),
               if (_tags?.artist != null && _tags!.artist!.isNotEmpty)
@@ -248,8 +351,10 @@ class _PlayerPageState extends State<PlayerPage> {
               if (_tags?.year != null && _tags!.year!.year != 0)
                 _infoRow('Year', _tags!.year!.year.toString()),
               _infoRow('File Size', sizeStr),
-              _infoRow('File Name', p.basename(_file!.path)),
-              _infoRow('Full Path', _file!.path),
+              if (!_isFromPack) ...[
+                _infoRow('File Name', p.basename(_file!.path)),
+                _infoRow('Full Path', _file!.path),
+              ],
             ],
           ),
         ),
@@ -284,7 +389,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final trackDisplay = int.tryParse(widget.parsed.trackId.toString()) ?? widget.parsed.trackId;
+    final trackDisplay = _trackDisplay;
 
     return Scaffold(
       appBar: AppBar(
@@ -296,7 +401,7 @@ class _PlayerPageState extends State<PlayerPage> {
               child: SizedBox(
                 height: 24,
                 child: Marquee(
-                  text: '#$trackDisplay  ·  ${_gameName ?? (widget.parsed.folders.isNotEmpty ? widget.parsed.folders.last : 'Root')}',
+                  text: '#$trackDisplay  ·  $_displayGameName',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.normal,
                         color: cs.onPrimaryContainer,
@@ -363,11 +468,66 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
+  Widget _buildPlayerGraphic(ColorScheme cs) {
+    List<int>? illustrationBytes;
+    if (_tags != null && _tags!.pictures.isNotEmpty) {
+      for (final pic in _tags!.pictures) {
+        if (pic.pictureType == PictureType.illustration) {
+          illustrationBytes = pic.bytes;
+          break;
+        }
+      }
+    }
+
+    if (illustrationBytes != null && illustrationBytes.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Image.memory(
+          Uint8List.fromList(illustrationBytes),
+          width: 200,
+          height: 200,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return _buildPackCoverOrFallback(cs);
+          },
+        ),
+      );
+    }
+
+    return _buildPackCoverOrFallback(cs);
+  }
+
+  Widget _buildPackCoverOrFallback(ColorScheme cs) {
+    final packCover = widget.packCoverFile;
+    if (packCover != null && packCover.existsSync()) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Image.file(
+          packCover,
+          width: 200,
+          height: 200,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return _buildMusicNoteIcon(cs);
+          },
+        ),
+      );
+    }
+
+    return _buildMusicNoteIcon(cs);
+  }
+
+  Widget _buildMusicNoteIcon(ColorScheme cs) {
+    return Icon(
+      _playing ? Icons.music_note_rounded : Icons.music_note,
+      size: 80,
+      color: cs.onPrimaryContainer,
+    );
+  }
+
   Widget _buildPlayer(ColorScheme cs) {
     final maxMs = _dur.inMilliseconds.toDouble();
-    final curMs =
-    _pos.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
-    final trackDisplay = int.tryParse(widget.parsed.trackId.toString()) ?? widget.parsed.trackId;
+    final trackDisplay = _trackDisplay;
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -388,11 +548,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ],
             ),
-            child: Icon(
-              _playing ? Icons.music_note_rounded : Icons.music_note,
-              size: 80,
-              color: cs.onPrimaryContainer,
-            ),
+            child: _buildPlayerGraphic(cs),
           ),
         ),
         const SizedBox(height: 8),
@@ -411,7 +567,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 .bodySmall
                 ?.copyWith(color: Colors.grey)),
         Text(
-          _gameName ?? (widget.parsed.folders.isNotEmpty ? widget.parsed.folders.last : 'Root'),
+          _displayGameName,
           style: Theme.of(context)
               .textTheme
               .titleLarge
@@ -427,35 +583,45 @@ class _PlayerPageState extends State<PlayerPage> {
 
         const SizedBox(height: 16),
 
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: cs.primary,
-            inactiveTrackColor: cs.primary.withValues(alpha: 0.24),
-            thumbColor: cs.primary,
-            overlayColor: cs.primary.withValues(alpha: 0.12),
-            trackHeight: 4.0,
-          ),
-          child: Slider(
-            value: curMs,
-            max: maxMs > 0 ? maxMs : 1.0,
-            onChanged: (v) {
-              if (maxMs > 0) {
-                _player.seek(Duration(milliseconds: v.toInt()));
-              }
-            },
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(formatDuration(_pos),
-                  style: Theme.of(context).textTheme.bodySmall),
-              Text(formatDuration(_dur),
-                  style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
+        ValueListenableBuilder<Duration>(
+          valueListenable: _posNotifier,
+          builder: (context, pos, child) {
+            final curMs = pos.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
+            return Column(
+              children: [
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: cs.primary,
+                    inactiveTrackColor: cs.primary.withValues(alpha: 0.24),
+                    thumbColor: cs.primary,
+                    overlayColor: cs.primary.withValues(alpha: 0.12),
+                    trackHeight: 4.0,
+                  ),
+                  child: Slider(
+                    value: curMs,
+                    max: maxMs > 0 ? maxMs : 1.0,
+                    onChanged: (v) {
+                      if (maxMs > 0) {
+                        _player.seek(Duration(milliseconds: v.toInt()));
+                      }
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(formatDuration(pos),
+                          style: Theme.of(context).textTheme.bodySmall),
+                      Text(formatDuration(_dur),
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
 
         const SizedBox(height: 24),
