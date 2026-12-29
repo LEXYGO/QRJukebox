@@ -75,11 +75,11 @@ This project is built with [Flutter](https://flutter.dev) and powered by these a
 - **[permission_handler](https://pub.dev/packages/permission_handler)** - Managing Android storage permissions.
 - **[wakelock_plus](https://pub.dev/packages/wakelock_plus)** - Prevents the device from sleeping while playing.
 - **[package_info_plus](https://pub.dev/packages/package_info_plus/install)** - To get package version during runtime.
-- 
+
 ## 🔮 Future Ideas / Todo (Maybe Later)
 
 - **Background Pack Downloads & Staging**: Support queuing multiple large audiopacks and downloading them in the background (via Android foreground services and persistent notifications) while using other apps. Since large packs are typically downloaded only once, this is kept as a potential future enhancement. 
-- 
+
 *If you know how to implement any of the above features in Flutter, you are very welcome to do so and contribute to this project ;-)!*
 
 
