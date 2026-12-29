@@ -225,6 +225,16 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         );
+
+      case LocalNetworkPermissionDenied(:final permanentlyDenied):
+        ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Local network permission required.'),
+          action: permanentlyDenied
+            ? SnackBarAction(label: 'Settings', onPressed: openAppSettings)
+            : null,
+        ),
+      );
     }
   }
 

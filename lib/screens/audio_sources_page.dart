@@ -644,6 +644,47 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
           ),
         ),
       ),
+      const SizedBox(height: 8),
+      Card(
+        color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.5),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                      Icons.volunteer_activism,
+                      color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Thanks!',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'The audiopack system was @winston-smith\'s idea and was mainly developed by him. Huge thanks for your contributions to this project!',
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse('https://github.com/winston-smith'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Have a look at his profile on GitHub'),
+              ),
+            ],
+          )
+        )
+      )
     ];
   }
 

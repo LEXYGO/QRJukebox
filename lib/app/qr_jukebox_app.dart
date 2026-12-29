@@ -18,6 +18,7 @@ import 'package:qr_jukebox/domain/repositories/custom_directory_repository.dart'
 import 'package:qr_jukebox/domain/repositories/installed_pack_repository.dart';
 import 'package:qr_jukebox/domain/repositories/media_source_repository.dart';
 import 'package:qr_jukebox/domain/services/pack_storage.dart';
+import 'package:qr_jukebox/infrastructure/android_local_network_access.dart';
 import 'package:qr_jukebox/infrastructure/default_custom_directory_repository.dart';
 import 'package:qr_jukebox/infrastructure/default_installed_pack_repository.dart';
 import 'package:qr_jukebox/infrastructure/default_media_source_repository.dart';
@@ -173,6 +174,7 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
       resolveTrackUseCase: _resolveTrackUseCase,
       activatePackUseCase: _activatePackUseCase,
       installedPackRepository: _installedPackRepository,
+      localNetworkAccess: AndroidLocalNetworkAccess(),
     );
 
     _removeCustomDirectoryUseCase = RemoveCustomDirectoryUseCase(
@@ -244,18 +246,23 @@ class QRJukeboxAppState extends State<QRJukeboxApp> {
 
       final message = switch (outcome) {
         PackActivated(:final pack) =>
-          'Audiopack "${pack.name}" enabled.',
+        'Audiopack "${pack.name}" enabled.',
         TrackResolved() =>
-          'This is a Track-QR-Code, not an Audiopack-Code.',
+        'This is a Track-QR-Code, not an Audiopack-Code.',
         InvalidUrl() =>
-          'Invalit QR-Audiopack-Format',
+        'Invalit QR-Audiopack-Format',
         TrackNotFound() =>
-          'No matching track found.',
+        'No matching track found.',
         StoragePermissionDenied(:final permanentlyDenied) =>
-          permanentlyDenied
-              ? 'Storage permission permanently denied. Please enable in settings.'
-              : 'Storage permission required.',
-      };
+        permanentlyDenied
+            ? 'Storage permission permanently denied. Please enable in settings.'
+            : 'Storage permission required.',
+
+        LocalNetworkPermissionDenied(:final permanentlyDenied) =>
+        permanentlyDenied
+            ? 'Local network permission permanently denied. Please enable in settings.'
+            : 'Local network permission required.',
+        };
 
       _scaffoldMessengerKey.currentState?.showSnackBar(
         SnackBar(content: Text(message)),

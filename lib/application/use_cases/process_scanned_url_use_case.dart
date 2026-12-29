@@ -4,6 +4,7 @@ import 'package:qr_jukebox/application/use_cases/activate_pack_use_case.dart';
 import 'package:qr_jukebox/application/use_cases/resolve_track_use_case.dart';
 import 'package:qr_jukebox/domain/entities/installed_pack.dart';
 import 'package:qr_jukebox/domain/repositories/installed_pack_repository.dart';
+import 'package:qr_jukebox/services/local_network_access.dart';
 import 'package:qr_jukebox/utils/url_parser.dart';
 
 sealed class ScanOutcome {}
@@ -41,11 +42,13 @@ class ProcessScannedUrlUseCase {
   final ResolveTrackUseCase resolveTrackUseCase;
   final ActivatePackUseCase activatePackUseCase;
   final InstalledPackRepository installedPackRepository;
+  final LocalNetworkAccess localNetworkAccess;
 
   ProcessScannedUrlUseCase({
     required this.resolveTrackUseCase,
     required this.activatePackUseCase,
     required this.installedPackRepository,
+    required this.localNetworkAccess,
   });
 
   Future<bool> isPackInstalled(String packId) async {
@@ -85,6 +88,12 @@ class ProcessScannedUrlUseCase {
       case ParsedPack(:final data):
         final isAlreadyInstalled = await isPackInstalled(data.id);
         if (!isAlreadyInstalled) {
+          final access = await localNetworkAccess.ensureFor(data.url);
+          if (access != LocalNetworkResult.ok) {
+            return LocalNetworkPermissionDenied(
+              permanentlyDenied: access == LocalNetworkResult.permanentlyDenied,
+            );
+          }
           onPackInstallationChanged?.call(true);
         }
 
@@ -101,4 +110,9 @@ class ProcessScannedUrlUseCase {
         }
     }
   }
+}
+
+class LocalNetworkPermissionDenied extends ScanOutcome {
+  final bool permanentlyDenied;
+  LocalNetworkPermissionDenied({this.permanentlyDenied = false});
 }

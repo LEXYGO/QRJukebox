@@ -41,5 +41,12 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.lennardhanss/platform")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getSdkInt") result.success(android.os.Build.VERSION.SDK_INT)
+                else result.notImplemented()
+            }
+
     }
 }

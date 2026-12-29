@@ -221,6 +221,16 @@ class _PlayerPageState extends State<PlayerPage> {
               ],
             ),
           );
+
+        case LocalNetworkPermissionDenied(:final permanentlyDenied):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                content: const Text('Local network permission required.'),
+              action: permanentlyDenied
+                ? SnackBarAction(label: 'Settings', onPressed: openAppSettings)
+                : null,
+            ),
+          );
       }
     }
 
